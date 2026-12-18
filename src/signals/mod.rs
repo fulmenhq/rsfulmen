@@ -354,17 +354,10 @@ fn parse_admin_signal(raw: &str) -> Option<(&'static str, &'static str)> {
     if trimmed.is_empty() {
         return None;
     }
-    let normalized = trimmed
-        .strip_prefix("SIG")
-        .or_else(|| trimmed.strip_prefix("sig"))
-        .or_else(|| {
-            if trimmed.len() >= 3 && trimmed[..3].eq_ignore_ascii_case("sig") {
-                Some(&trimmed[3..])
-            } else {
-                None
-            }
-        })
-        .unwrap_or(trimmed);
+    let normalized = match trimmed.get(..3) {
+        Some(prefix) if prefix.eq_ignore_ascii_case("sig") => &trimmed[3..],
+        _ => trimmed,
+    };
     ADMIN_ENDPOINT_SIGNALS
         .iter()
         .copied()
@@ -455,9 +448,11 @@ mod tests {
     }
 
     #[test]
-    fn admin_endpoint_rejects_kill_and_unknown() {
+    fn admin_endpoint_rejects_kill_unknown_and_multibyte_utf8() {
         let endpoint = AdminSignalEndpoint::new(|_| Ok(()));
-        for bad in ["KILL", "SIGKILL", "PIPE", "ALRM", "   ", "NOPE"] {
+        for bad in [
+            "KILL", "SIGKILL", "PIPE", "ALRM", "   ", "NOPE", "éé", "😀", "S😀", "ßigterm",
+        ] {
             let resp = endpoint.handle_admin_signal_request(SignalEndpointRequest {
                 signal: bad.to_string(),
                 reason: None,

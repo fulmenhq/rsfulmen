@@ -188,3 +188,23 @@ fn admin_signal_http_rejects_trailing_slash_path() {
     );
     assert_eq!(status, 404, "body={body}");
 }
+
+#[test]
+fn admin_signal_http_rejects_multibyte_utf8_without_panicking() {
+    let (endpoint, dispatched) = test_endpoint();
+    for payload in [
+        r#"{"signal":"éé"}"#,
+        r#"{"signal":"😀"}"#,
+        r#"{"signal":"S😀"}"#,
+    ] {
+        let (status, body) = endpoint.handle_admin_signal_http(
+            "POST",
+            "/admin/signal",
+            payload.as_bytes(),
+            SignalEndpointMetadata::default(),
+        );
+        assert_eq!(status, 400, "payload={payload} body={body}");
+        assert!(body.contains("invalid_signal"), "body={body}");
+    }
+    assert!(dispatched.lock().unwrap().is_empty());
+}

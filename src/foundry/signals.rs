@@ -23,7 +23,10 @@
 //!
 //! assert_eq!(resolve_signal("term").unwrap().name, "SIGTERM");
 //! assert_eq!(get_signal_number("SIGTERM"), Some(15));
-//! assert!(get_exit_code("SIGTERM").is_some());
+//! #[cfg(unix)]
+//! assert_eq!(get_exit_code("SIGTERM"), Some(143));
+//! #[cfg(windows)]
+//! assert_eq!(get_exit_code("SIGTERM"), None);
 //! ```
 
 pub use sysprims_catalog::{
