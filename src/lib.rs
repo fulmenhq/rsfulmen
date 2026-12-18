@@ -48,6 +48,7 @@
 #![warn(missing_docs)]
 #![warn(rust_2018_idioms)]
 
+#[cfg(any(feature = "logging", test))]
 mod secret_text;
 
 /// Configuration path utilities following the Fulmen Config Path Standard.
@@ -129,10 +130,10 @@ pub mod foundry;
 
 /// Runtime signal handling plus signal catalog helpers.
 ///
-/// Re-exports all foundry signal catalog helpers (`lookup_signal`, constants,
-/// platform support metadata) and adds runtime handling primitives via
-/// [`signals::SignalManager`], including `POST /admin/signal` request helpers
-/// and (with the `json` feature) a thin HTTP method/path/body adapter.
+/// Re-exports signal catalog helpers from [`foundry::signals`] and the
+/// cross-platform [`signals::SignalManager`] and policy reducer from
+/// `sysprims-signal`, layered with Fulmen's `POST /admin/signal` request and
+/// HTTP adapter ([`signals::AdminSignalEndpoint`]).
 #[cfg(any(
     feature = "foundry",
     feature = "foundry-core",

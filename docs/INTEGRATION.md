@@ -199,7 +199,7 @@ assert_eq!(many.len(), 2);
 ### Signals (`foundry-core`)
 
 Runtime signal manager: ordered cleanup, reload on SIGHUP, optional double-tap
-Ctrl+C. Unix uses `signal-hook`; Windows uses `ctrlc`.
+Ctrl+C. Signal catalog and runtime handling delegate to `sysprims-catalog` and `sysprims-signal`.
 
 Handler panics are isolated (`catch_unwind` + `AssertUnwindSafe`). The payload
 is logged after redaction (`key=value` secret assignments; plus logging-crate

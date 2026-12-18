@@ -15,10 +15,6 @@ const CATALOGS: &[(&str, &str)] = &[
         "http-statuses",
         include_str!("../config/crucible-rs/library/foundry/http-statuses.yaml"),
     ),
-    (
-        "signals",
-        include_str!("../config/crucible-rs/library/foundry/signals.yaml"),
-    ),
 ];
 
 #[test]
