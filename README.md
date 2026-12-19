@@ -12,7 +12,7 @@ Every team writes their own HTTP status helpers, exit code enums, and country co
 - **Cross-language parity**: Same exit codes, signals, and schemas as gofulmen, pyfulmen, tsfulmen
 - **Minimal footprint**: Feature flags let you include only what you need
 
-**Lifecycle Phase**: `alpha` | **Version**: 0.3.1
+**Lifecycle Phase**: `alpha` | **Version**: 0.4.0
 
 ## Host binary identity
 
@@ -198,11 +198,8 @@ use rsfulmen::foundry::exit_codes::{
     EXIT_SUCCESS, EXIT_CONFIG_INVALID,
 };
 
-// Use standard constants
-std::process::exit(EXIT_SUCCESS);
-
 // Look up exit code metadata
-let code = lookup_exit_code(20).unwrap();
+let code = lookup_exit_code(EXIT_CONFIG_INVALID).unwrap();
 assert_eq!(code.name, "EXIT_CONFIG_INVALID");
 assert_eq!(code.category, "configuration");
 
@@ -210,6 +207,9 @@ assert_eq!(code.category, "configuration");
 assert!(is_signal_exit(130));  // SIGINT
 let signal = get_signal_from_exit(130).unwrap();
 assert_eq!(signal, 2);  // SIGINT = 2
+
+// Use standard constants
+std::process::exit(EXIT_SUCCESS);
 ```
 
 ### Error Handling (`error_handling`)
