@@ -156,8 +156,17 @@ pub fn list_signal_names() -> Vec<&'static str> {
     sysprims_catalog::signals().iter().map(|s| s.name).collect()
 }
 
+/// Maximum accepted byte length for glob patterns passed to [`match_signal_names`].
+///
+/// Patterns longer than this cap return an empty vector to bound CPU work on
+/// untrusted inputs.
+pub const MAX_SIGNAL_GLOB_PATTERN: usize = 64;
+
 /// Return canonical signal names matching a glob pattern (`*` and `?`),
 /// ASCII case-insensitive, in contract order.
+///
+/// Patterns exceeding [`MAX_SIGNAL_GLOB_PATTERN`] bytes after trimming return
+/// an empty list.
 ///
 /// # Example
 ///
@@ -169,7 +178,11 @@ pub fn list_signal_names() -> Vec<&'static str> {
 /// assert!(matches.contains(&"SIGUSR2"));
 /// ```
 pub fn match_signal_names(pattern: &str) -> Vec<&'static str> {
-    sysprims_catalog::match_signal_names(pattern)
+    let trimmed = pattern.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_SIGNAL_GLOB_PATTERN {
+        return Vec::new();
+    }
+    sysprims_catalog::match_signal_names(trimmed)
 }
 
 /// Check whether a signal is supported (native on Unix, mapped on Windows) on
@@ -343,6 +356,14 @@ mod tests {
         let matches = match_signal_names("SIGUSR*");
         assert_eq!(matches, vec!["SIGUSR1", "SIGUSR2"]);
         assert!(match_signal_names("").is_empty());
+
+        let exact_cap = format!("SIGTERM{}", "*".repeat(MAX_SIGNAL_GLOB_PATTERN - 7));
+        assert_eq!(exact_cap.len(), MAX_SIGNAL_GLOB_PATTERN);
+        assert_eq!(match_signal_names(&exact_cap), vec!["SIGTERM"]);
+
+        let over_cap = "*".repeat(MAX_SIGNAL_GLOB_PATTERN + 1);
+        assert!(match_signal_names(&over_cap).is_empty());
+        assert!(match_signal_names(&"*".repeat(4096)).is_empty());
     }
 
     #[test]

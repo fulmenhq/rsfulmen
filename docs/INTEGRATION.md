@@ -232,8 +232,14 @@ use rsfulmen::signals::{
     SignalEndpointRequest, SignalManager,
 };
 
+// On Windows, only `int`, `quit`, and `term` are receivable; subscribe to `hup` on Unix only.
+#[cfg(unix)]
+let subscriptions: &[&str] = &["int", "term", "hup"];
+#[cfg(windows)]
+let subscriptions: &[&str] = &["int", "term"];
+
 let policy = Policy::new(
-    &["int", "term", "hup"],
+    subscriptions,
     Some(DoubleTap::from_catalog().unwrap()),
     GraceMs {
         int: Some(5_000),
@@ -244,6 +250,7 @@ let policy = Policy::new(
 
 let manager = SignalManager::new(policy);
 manager.set_exit_adapter(ExitAdapter::Process);
+#[cfg(unix)]
 let _reg = manager.handle("hup", |_sig| { /* reload config */ }).unwrap();
 manager.on_shutdown(|| { /* cleanup */ });
 
