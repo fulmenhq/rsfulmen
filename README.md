@@ -490,32 +490,32 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-rsfulmen = "0.1"
+rsfulmen = "0.4"
 ```
 
 ### Feature Flags
 
-rsfulmen supports **minimal installs** for lightweight consumers (e.g. sysprims).
+rsfulmen supports **minimal installs** for lightweight consumers (e.g. CLI tools and lightweight services).
 
 ```toml
 [dependencies]
 # All features (default)
-rsfulmen = "0.1"
+rsfulmen = "0.4"
 
 # Foundry core only (signals, exit-codes, countries, http-statuses)
-rsfulmen = { version = "0.1", default-features = false, features = ["foundry-core"] }
+rsfulmen = { version = "0.4", default-features = false, features = ["foundry-core"] }
 
 # Add MIME types (adds serde_json)
-rsfulmen = { version = "0.1", default-features = false, features = ["foundry-mime-types"] }
+rsfulmen = { version = "0.4", default-features = false, features = ["foundry-mime-types"] }
 
 # Add patterns (adds regex/glob)
-rsfulmen = { version = "0.1", default-features = false, features = ["foundry-patterns"] }
+rsfulmen = { version = "0.4", default-features = false, features = ["foundry-patterns"] }
 
 # Similarity (standalone module; heavy)
-rsfulmen = { version = "0.1", default-features = false, features = ["similarity"] }
+rsfulmen = { version = "0.4", default-features = false, features = ["similarity"] }
 
 # Schema validation (heavy)
-rsfulmen = { version = "0.1", default-features = false, features = ["schema-validation"] }
+rsfulmen = { version = "0.4", default-features = false, features = ["schema-validation"] }
 ```
 
 #### Feature Matrix
