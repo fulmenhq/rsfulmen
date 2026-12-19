@@ -195,7 +195,7 @@ Standardized exit codes with categories and signal handling.
 ```rust
 use rsfulmen::foundry::exit_codes::{
     lookup_exit_code, is_signal_exit, get_signal_from_exit,
-    EXIT_SUCCESS, EXIT_CONFIG_INVALID, ExitCategory,
+    EXIT_SUCCESS, EXIT_CONFIG_INVALID,
 };
 
 // Use standard constants
@@ -204,7 +204,7 @@ std::process::exit(EXIT_SUCCESS);
 // Look up exit code metadata
 let code = lookup_exit_code(20).unwrap();
 assert_eq!(code.name, "EXIT_CONFIG_INVALID");
-assert_eq!(code.category, ExitCategory::Configuration);
+assert_eq!(code.category, "configuration");
 
 // Signal detection (128+)
 assert!(is_signal_exit(130));  // SIGINT
@@ -275,22 +275,36 @@ println!("correlation_id={}", typed);       // lowercase canonical form
 
 ### Signal Handling (`signals`)
 
-_Use case: Graceful shutdown, config reload on SIGHUP, and double-tap Ctrl+C in CLI tools and services._
+_Use case: Graceful shutdown, config reload on SIGHUP (Unix), and double-tap Ctrl+C in CLI tools and services._
 
-Runtime signal manager with ordered cleanup chains, cross-platform support, and test injection.
-Handler panics are isolated and redacted; TERM/INT shutdown runs under the catalog
-`timeout_seconds` grace period (30s / 5s; 30s if absent; `0` force-exits immediately).
+Backed by `sysprims-catalog` and `sysprims-signal` with ordered cleanup chains,
+explicit `Policy` / `GraceMs` / `ExitAdapter` configuration, typed panic
+diagnostics, and `AdminSignalEndpoint` for `POST /admin/signal`.
 
 ```rust
-use rsfulmen::signals::SignalManager;
+use rsfulmen::signals::{DoubleTap, ExitAdapter, GraceMs, Policy, SignalManager};
 
-let mut manager = SignalManager::new();
-manager.on_shutdown(|| { println!("cleaning up..."); Ok(()) });
-manager.on_reload(|| { println!("reloading config..."); Ok(()) });
-manager.enable_double_tap(Default::default());
+#[cfg(unix)]
+let subscriptions: &[&str] = &["int", "term", "hup"];
+#[cfg(windows)]
+let subscriptions: &[&str] = &["int", "term"];
 
-// Start listener on a dedicated thread
-std::thread::spawn(move || manager.listen());
+let policy = Policy::new(
+    subscriptions,
+    Some(DoubleTap::from_catalog().unwrap()),
+    GraceMs { int: Some(5_000), term: Some(30_000) },
+)
+.unwrap();
+
+let manager = SignalManager::new(policy);
+manager.set_exit_adapter(ExitAdapter::Process);
+manager.on_shutdown(|| { println!("cleaning up..."); });
+#[cfg(unix)]
+let _reload = manager.handle("hup", |_| { println!("reloading config..."); }).unwrap();
+
+let _readiness = manager.start().unwrap();
+// Block until shutdown or manager.stop()
+manager.wait();
 ```
 
 ### Config Env Overrides (`config::env`)
