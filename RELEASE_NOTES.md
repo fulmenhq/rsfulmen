@@ -4,6 +4,54 @@ This document tracks release notes for rsfulmen releases.
 
 > **Convention**: Keep only the latest 3 releases here to prevent file bloat. Older releases are archived in `docs/releases/`.
 
+## [0.4.0] - 2026-12-19
+
+### Process catalogs and signal manager on sysprims 0.7.0
+
+**Release Type**: Minor Release (Breaking)
+
+#### Overview
+
+Minor release. MSRV remains 1.88. Embedded Crucible remains v0.5.1.
+Process reference catalogs (`foundry::signals`, `foundry::exit_codes`) and
+runtime signal management (`signals`) now delegate directly to
+`sysprims-catalog` and `sysprims-signal` (`0.7.0`).
+
+#### Highlights
+
+- **Static process catalogs.** `foundry::exit_codes` and `foundry::signals`
+  use compiled-in static tables from `sysprims-catalog` (no runtime YAML
+  parsing) and target-ABI-verified signal constants from `sysprims-signal`.
+- **Direct `sysprims-signal` manager.** `rsfulmen::signals` re-exports
+  `SignalManager`, `Policy`, `DoubleTap`, `GraceMs`, `ExitAdapter`,
+  `Diagnostic`, `reduce`, and `guard` directly from `sysprims-signal`.
+- **Leaner dependency graph.** Drops `signal-hook` and `ctrlc`. `foundry-core`
+  remains free of `serde_yaml_ng` and `unsafe-libyaml`.
+- **Admin endpoint adapter.** `POST /admin/signal` validation, logging, and
+  HTTP framing now live in `rsfulmen::signals::AdminSignalEndpoint` with an
+  explicit dispatcher callback and UTF-8-safe signal token parsing.
+- **Lockfile refresh.** Updates `serde` (`1.0.230`), `serde_json`
+  (`1.0.157`), and `pin-project-lite` (`0.2.19`).
+
+#### Breaking Changes
+
+- `foundry::exit_codes` and `foundry::signals` re-export `sysprims-catalog`
+  types (`ExitCode::category` is `&'static str`, platform helpers accept
+  `Platform`, BSD helpers return `Option<&'static MappedCode>`).
+- `signals::SignalManager` is now `sysprims_signal::manager::SignalManager`
+  (`Policy`-configured, `start()`/`wait()`/`stop()`, explicit
+  `ExitAdapter::Process` required for `std::process::exit`).
+- `POST /admin/signal` moved from `SignalManager` to `AdminSignalEndpoint`.
+- `signals::testing::SignalInjector` removed (use `signals::reduce`).
+
+#### Requirements
+
+- **Rust**: 1.88+ (MSRV, unchanged)
+- **Crucible**: v0.5.1 (embedded)
+- **sysprims**: `sysprims-catalog` `0.7.0`, `sysprims-signal` `0.7.0`
+
+---
+
 ## [0.3.1] - 2026-11-23
 
 ### foundry-core on yamlprims, Crucible v0.5.1, hardening
@@ -86,50 +134,6 @@ bounded HTTP metric labels.
 - `resolve_signal("-15")` returns `None`.
 - Several catalog types are `#[non_exhaustive]`.
 - Absolute XDG env vars override macOS and Windows fallbacks.
-
-#### Requirements
-
-- **Rust**: 1.88+ (MSRV, unchanged)
-- **Crucible**: v0.4.19 (embedded)
-
----
-
-## [0.2.1] - 2026-10-12
-
-### goneat v0.6.2, tagger env, deny licenses
-
-**Release Type**: Patch / Maintenance Release
-
-#### Overview
-
-Records goneat v0.6.2 (#18), refreshes `Cargo.lock` within current ranges,
-requires signed-tag tagger env, and adds `deny.toml` so `cargo deny check`
-licenses passes. MSRV remains 1.88. Embedded Crucible is v0.4.19.
-
-#### Highlights
-
-- **Estate-wide darwin/amd64 drop** — goneat v0.6.2+ has no `darwin/amd64`
-  asset. Intel macOS cannot bootstrap that pin (estate-wide, not rsfulmen
-  binaries; this crate does not ship binaries).
-- **`RSFULMEN_TAGGER_NAME` / `RSFULMEN_TAGGER_EMAIL`** — required for
-  `make release-tag` and `make release-verify-tag`. Tag object is stamped
-  and verified against env. No identities committed.
-- **`deny.toml`** — license allow list; fixes the #18 licenses failure.
-- **Lockfile** — xxhash-rust 0.8.19; libc 0.2.190; serde_json 1.0.154.
-  uuid held at 1.26.1 (1.28.0 needs rustc 1.89). jsonschema 0.17, dirs 5,
-  thiserror 1 held.
-
-#### Breaking Changes
-
-None for the crate API.
-
-#### Testing
-
-- `cargo fmt --all -- --check`
-- `cargo clippy --locked --all-targets --all-features -- -D warnings`
-- `cargo test --locked --all-features`
-- `cargo deny check`
-- `make precommit` / `make prepush`
 
 #### Requirements
 

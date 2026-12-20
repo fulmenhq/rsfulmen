@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-19
+
+Minor release. MSRV remains 1.88. Embedded Crucible remains v0.5.1.
+Delegates process reference catalogs (signals, exit codes) and runtime
+signal management to `sysprims-catalog` and `sysprims-signal` (`0.7.0`).
+
+### Changed
+
+- `foundry-core` now depends on `sysprims-catalog = "0.7.0"` and
+  `sysprims-signal = "0.7.0"`. `foundry::exit_codes` and `foundry::signals`
+  are backed by compiled-in static tables from `sysprims-catalog` (no
+  runtime YAML parsing) and target-ABI-verified signal constants from
+  `sysprims-signal`.
+- `rsfulmen::signals` re-exports `sysprims_signal::manager`
+  (`SignalManager`, `Policy`, `DoubleTap`, `GraceMs`, `ExitAdapter`,
+  `Diagnostic`, `ManagerError`, `Readiness`, `Registration`, `StopHandle`,
+  `reduce`) and `sysprims_signal::guard` directly.
+- `POST /admin/signal` request validation, logging, and HTTP framing moved
+  into `rsfulmen::signals::AdminSignalEndpoint` with an explicit dispatcher
+  callback.
+- `foundry::signals::match_signal_names` retains the
+  `MAX_SIGNAL_GLOB_PATTERN = 64` byte cap before delegating to
+  `sysprims_catalog::match_signal_names`.
+- `Cargo.lock` refreshes yanked/advisory entries for `serde` (`1.0.230`),
+  `serde_core` (`1.0.230`), `serde_derive` (`1.0.230`), `serde_json`
+  (`1.0.157`), and `pin-project-lite` (`0.2.19`).
+
+### Removed
+
+- Removed `signal-hook` (Unix) and `ctrlc` (Windows) dependencies.
+- Removed the duplicated local `SignalManager` OS listener runtime and
+  `rsfulmen::signals::testing::SignalInjector` (use `sysprims_signal::manager::reduce`
+  for deterministic policy tests).
+
+### Breaking Changes
+
+- `foundry::exit_codes`: `ExitCode`, `ExitCategory`, and BSD mapping types
+  are now re-exported from `sysprims-catalog`. `ExitCode::category` is
+  `&'static str` and `list_by_category` takes `&str`. `map_bsd_to_fulmen`
+  and `map_fulmen_to_bsd` return `Option<&'static MappedCode>`.
+- `foundry::signals`: `Signal`, `Platform`, `PlatformSupport`, and
+  `DoubleTapDefaults` are re-exported from `sysprims-catalog`.
+  `get_signal_number_for_platform` and `get_exit_code_for_platform` take
+  `Platform` instead of `&str`, and Windows lookups return `None` for POSIX
+  numbers and shell exit codes.
+- `signals::SignalManager`: re-exported directly from `sysprims-signal`
+  (`Policy::new` + `SignalManager::new(policy)` + `start()`/`wait()`/`stop()`).
+  Force-exit requires installing `ExitAdapter::Process` (or
+  `ExitAdapter::Custom`); without an adapter, force-exit emits
+  `Diagnostic::ForceExitRequested` without calling `std::process::exit`.
+- `signals::AdminSignalEndpoint`: replaces the `handle_admin_signal_*`
+  methods previously attached to `SignalManager`.
+
 ## [0.3.1] - 2026-11-23
 
 Patch release. MSRV remains 1.88. The embedded Crucible catalog is now

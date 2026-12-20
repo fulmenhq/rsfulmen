@@ -12,7 +12,7 @@ Every team writes their own HTTP status helpers, exit code enums, and country co
 - **Cross-language parity**: Same exit codes, signals, and schemas as gofulmen, pyfulmen, tsfulmen
 - **Minimal footprint**: Feature flags let you include only what you need
 
-**Lifecycle Phase**: `alpha` | **Version**: 0.3.1
+**Lifecycle Phase**: `alpha` | **Version**: 0.4.0
 
 ## Host binary identity
 
@@ -198,11 +198,8 @@ use rsfulmen::foundry::exit_codes::{
     EXIT_SUCCESS, EXIT_CONFIG_INVALID,
 };
 
-// Use standard constants
-std::process::exit(EXIT_SUCCESS);
-
 // Look up exit code metadata
-let code = lookup_exit_code(20).unwrap();
+let code = lookup_exit_code(EXIT_CONFIG_INVALID).unwrap();
 assert_eq!(code.name, "EXIT_CONFIG_INVALID");
 assert_eq!(code.category, "configuration");
 
@@ -210,6 +207,9 @@ assert_eq!(code.category, "configuration");
 assert!(is_signal_exit(130));  // SIGINT
 let signal = get_signal_from_exit(130).unwrap();
 assert_eq!(signal, 2);  // SIGINT = 2
+
+// Use standard constants
+std::process::exit(EXIT_SUCCESS);
 ```
 
 ### Error Handling (`error_handling`)
@@ -490,32 +490,32 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-rsfulmen = "0.1"
+rsfulmen = "0.4"
 ```
 
 ### Feature Flags
 
-rsfulmen supports **minimal installs** for lightweight consumers (e.g. sysprims).
+rsfulmen supports **minimal installs** for lightweight consumers (e.g. CLI tools and lightweight services).
 
 ```toml
 [dependencies]
 # All features (default)
-rsfulmen = "0.1"
+rsfulmen = "0.4"
 
 # Foundry core only (signals, exit-codes, countries, http-statuses)
-rsfulmen = { version = "0.1", default-features = false, features = ["foundry-core"] }
+rsfulmen = { version = "0.4", default-features = false, features = ["foundry-core"] }
 
 # Add MIME types (adds serde_json)
-rsfulmen = { version = "0.1", default-features = false, features = ["foundry-mime-types"] }
+rsfulmen = { version = "0.4", default-features = false, features = ["foundry-mime-types"] }
 
 # Add patterns (adds regex/glob)
-rsfulmen = { version = "0.1", default-features = false, features = ["foundry-patterns"] }
+rsfulmen = { version = "0.4", default-features = false, features = ["foundry-patterns"] }
 
 # Similarity (standalone module; heavy)
-rsfulmen = { version = "0.1", default-features = false, features = ["similarity"] }
+rsfulmen = { version = "0.4", default-features = false, features = ["similarity"] }
 
 # Schema validation (heavy)
-rsfulmen = { version = "0.1", default-features = false, features = ["schema-validation"] }
+rsfulmen = { version = "0.4", default-features = false, features = ["schema-validation"] }
 ```
 
 #### Feature Matrix
