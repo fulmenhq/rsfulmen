@@ -142,7 +142,7 @@ fn load_platform_registry() -> Result<PlatformModulesRegistry, ModuleRegistryErr
             ModuleRegistryError::AssetNotFound(PLATFORM_MODULES_REGISTRY_PATH.to_string())
         })?;
 
-    serde_yaml::from_slice(bytes).map_err(|e| ModuleRegistryError::InvalidYaml {
+    crate::yaml::from_slice(bytes).map_err(|e| ModuleRegistryError::InvalidYaml {
         path: PLATFORM_MODULES_REGISTRY_PATH.to_string(),
         message: e.to_string(),
     })
@@ -154,7 +154,7 @@ fn load_foundry_registry() -> Result<FoundryCatalogsRegistry, ModuleRegistryErro
             ModuleRegistryError::AssetNotFound(FOUNDRY_CATALOGS_REGISTRY_PATH.to_string())
         })?;
 
-    serde_yaml::from_slice(bytes).map_err(|e| ModuleRegistryError::InvalidYaml {
+    crate::yaml::from_slice(bytes).map_err(|e| ModuleRegistryError::InvalidYaml {
         path: FOUNDRY_CATALOGS_REGISTRY_PATH.to_string(),
         message: e.to_string(),
     })

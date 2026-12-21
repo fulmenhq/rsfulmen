@@ -170,7 +170,7 @@ struct TaxonomyRegistry {
 
 impl TaxonomyRegistry {
     fn load() -> Self {
-        let taxonomy: MetricsTaxonomy = serde_yaml::from_str(METRICS_TAXONOMY_YAML)
+        let taxonomy: MetricsTaxonomy = crate::yaml::from_str(METRICS_TAXONOMY_YAML)
             .expect("embedded metrics taxonomy must parse");
 
         let mut units = HashMap::new();

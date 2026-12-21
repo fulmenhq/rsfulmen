@@ -105,7 +105,7 @@ impl LoggingPolicy {
         let path = path.as_ref();
         let text =
             std::fs::read_to_string(path).map_err(|_| PolicyError::Io(path.to_path_buf()))?;
-        let policy: Self = serde_yaml::from_str(&text).map_err(|err| PolicyError::Parse {
+        let policy: Self = crate::yaml::from_str(&text).map_err(|err| PolicyError::Parse {
             path: path.to_path_buf(),
             message: err.to_string(),
         })?;

@@ -10,8 +10,8 @@
 //! The environment override is recommended for production binaries and CI jobs where
 //! current working directory is not guaranteed to be inside the repository tree.
 
+use crate::yaml::{Error as YamlError, Value};
 use serde::{Deserialize, Serialize};
-use serde_yaml::Value;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -64,7 +64,7 @@ pub enum AppIdentityError {
         /// Path to malformed file.
         path: PathBuf,
         /// YAML parsing error source.
-        source: serde_yaml::Error,
+        source: YamlError,
     },
 
     /// File parsed but fails semantic validation.
@@ -183,7 +183,7 @@ pub fn load_file(path: &Path) -> Result<Identity, AppIdentityError> {
     })?;
 
     let raw: RawIdentity =
-        serde_yaml::from_str(&content).map_err(|source| AppIdentityError::Malformed {
+        crate::yaml::from_str(&content).map_err(|source| AppIdentityError::Malformed {
             path: path.to_path_buf(),
             source,
         })?;
@@ -509,9 +509,18 @@ mod tests {
             extra,
         };
 
-        let encoded = serde_yaml::to_string(&original).expect("yaml encode should succeed");
-        let decoded: Identity = serde_yaml::from_str(&encoded).expect("yaml decode should succeed");
-        assert_eq!(decoded, original);
+        let encoded = crate::yaml::to_string(&original).expect("yaml encode should succeed");
+        let decoded: Identity =
+            crate::yaml::from_str(&encoded).expect("yaml decode should succeed");
+        assert_eq!(decoded.name, original.name);
+        assert_eq!(decoded.version, original.version);
+        assert_eq!(decoded.org, original.org);
+        assert_eq!(decoded.repo, original.repo);
+        assert_eq!(decoded.description, original.description);
+        assert_eq!(decoded.extra.len(), original.extra.len());
+        for (k, v) in &original.extra {
+            assert!(crate::yaml::key_eq(&decoded.extra[k], v));
+        }
     }
 
     #[test]

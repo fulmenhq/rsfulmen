@@ -70,7 +70,7 @@ pub struct CrucibleMetadata {
 const METADATA_YAML: &str = include_str!("../../.crucible/metadata/metadata.yaml");
 
 static METADATA: Lazy<CrucibleMetadata> = Lazy::new(|| {
-    let parsed: SourceMetadataFile = serde_yaml::from_str(METADATA_YAML)
+    let parsed: SourceMetadataFile = crate::yaml::from_str(METADATA_YAML)
         .expect("failed to parse .crucible/metadata/metadata.yaml");
 
     let source = parsed

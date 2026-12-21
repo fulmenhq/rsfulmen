@@ -1,12 +1,13 @@
 //! Environment variable override loading for layered config.
 //!
-//! Maps environment variables into a nested `serde_yaml::Value` tree that can
-//! be passed into `ThreeLayerOptions::runtime_overrides`.
+//! Maps environment variables into a nested [`crate::yaml::Value`] tree that
+//! can be passed into `ThreeLayerOptions::runtime_overrides`.
 
 use std::env;
 
 use serde::{Deserialize, Serialize};
-use serde_yaml::{Mapping, Value};
+
+use crate::yaml::{Integer, Mapping, Node, Value};
 
 /// How to parse the raw env var string value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,15 +221,22 @@ fn parse_value(var_type: EnvVarType, name: &str, raw: &str) -> Result<Value, Env
                 .trim()
                 .parse::<i64>()
                 .map_err(|err| parse_error(name, raw, var_type, err.to_string()))?;
-            Ok(Value::Number(parsed.into()))
+            Ok(Value::Int(Integer::from_i128(i128::from(parsed))))
         }
         EnvVarType::Float => {
             let parsed = raw
                 .trim()
                 .parse::<f64>()
                 .map_err(|err| parse_error(name, raw, var_type, err.to_string()))?;
-            serde_yaml::to_value(parsed)
-                .map_err(|err| parse_error(name, raw, var_type, err.to_string()))
+            if !parsed.is_finite() {
+                return Err(parse_error(
+                    name,
+                    raw,
+                    var_type,
+                    "non-finite float is not allowed".to_string(),
+                ));
+            }
+            Ok(Value::Float(parsed))
         }
         EnvVarType::Bool => {
             let parsed = parse_flexible_bool(raw)
@@ -276,17 +284,20 @@ fn insert_mapping(mapping: &mut Mapping, path: &[String], value: Value) {
     let key = Value::String(path[0].clone());
 
     if path.len() == 1 {
-        mapping.insert(key, value);
+        let val_node = Node::synthetic(value);
+        if mapping.replace_value(&key, val_node.clone()).is_none() {
+            let _ = mapping.insert_new(Node::synthetic(key), val_node);
+        }
         return;
     }
 
-    let mut child = match mapping.remove(&key) {
+    let mut child = match mapping.remove(&key).map(|(_, v)| v.into_value()) {
         Some(Value::Mapping(existing)) => existing,
         _ => Mapping::new(),
     };
 
     insert_mapping(&mut child, &path[1..], value);
-    mapping.insert(key, Value::Mapping(child));
+    let _ = mapping.insert_new(Node::synthetic(key), Node::synthetic(Value::Mapping(child)));
 }
 
 fn is_sensitive_env_name(name: &str) -> bool {
@@ -371,14 +382,15 @@ mod tests {
         let app = overrides
             .as_mapping()
             .unwrap()
-            .get(Value::String("app".to_string()))
+            .get("app")
             .unwrap()
+            .value()
             .as_mapping()
             .unwrap();
-        assert_eq!(
-            app.get(Value::String("name".to_string())).unwrap(),
+        assert!(crate::yaml::key_eq(
+            app.get("name").unwrap().value(),
             &Value::String("myapp".to_string())
-        );
+        ));
     }
 
     #[test]
@@ -396,14 +408,15 @@ mod tests {
         let server = overrides
             .as_mapping()
             .unwrap()
-            .get(Value::String("server".to_string()))
+            .get("server")
             .unwrap()
+            .value()
             .as_mapping()
             .unwrap();
-        assert_eq!(
-            server.get(Value::String("port".to_string())).unwrap(),
-            &Value::Number(8080.into())
-        );
+        assert!(crate::yaml::key_eq(
+            server.get("port").unwrap().value(),
+            &Value::Int(Integer::from_i128(8080))
+        ));
     }
 
     #[test]
@@ -419,27 +432,29 @@ mod tests {
         for value in ["1", "t", "true", "yes", "y", "YES"] {
             let _guard = EnvGuard::set(&[("RSF_ENV_APP_FLAG", value)]);
             let overrides = load_env_overrides(&specs).unwrap();
-            assert_eq!(
+            assert!(crate::yaml::key_eq(
                 overrides
                     .as_mapping()
                     .unwrap()
-                    .get(Value::String("debug".to_string()))
-                    .unwrap(),
+                    .get("debug")
+                    .unwrap()
+                    .value(),
                 &Value::Bool(true)
-            );
+            ));
         }
 
         for value in ["0", "f", "false", "no", "n", "NO"] {
             let _guard = EnvGuard::set(&[("RSF_ENV_APP_FLAG", value)]);
             let overrides = load_env_overrides(&specs).unwrap();
-            assert_eq!(
+            assert!(crate::yaml::key_eq(
                 overrides
                     .as_mapping()
                     .unwrap()
-                    .get(Value::String("debug".to_string()))
-                    .unwrap(),
+                    .get("debug")
+                    .unwrap()
+                    .value(),
                 &Value::Bool(false)
-            );
+            ));
         }
     }
 
@@ -459,6 +474,26 @@ mod tests {
     }
 
     #[test]
+    fn test_load_env_overrides_rejects_non_finite_floats() {
+        let _lock = crate::acquire_process_env_lock();
+        let specs = vec![EnvVarSpec {
+            name: "RSF_ENV_APP_RATIO".to_string(),
+            path: vec!["ratio".to_string()],
+            var_type: EnvVarType::Float,
+            aliases: vec![],
+        }];
+
+        for bad in ["NaN", "inf", "-inf", "Infinity"] {
+            let _guard = EnvGuard::set(&[("RSF_ENV_APP_RATIO", bad)]);
+            let err = load_env_overrides(&specs).unwrap_err();
+            assert!(
+                matches!(err, EnvOverrideError::ParseError { ref message, .. } if message.contains("non-finite float")),
+                "bad={bad} err={err:?}"
+            );
+        }
+    }
+
+    #[test]
     fn test_alias_takes_precedence() {
         let _lock = crate::acquire_process_env_lock();
         let _guard = EnvGuard::set(&[("RSF_ENV_APP_PORT", "8080"), ("RSF_ENV_PORT", "9090")]);
@@ -473,14 +508,15 @@ mod tests {
         let server = overrides
             .as_mapping()
             .unwrap()
-            .get(Value::String("server".to_string()))
+            .get("server")
             .unwrap()
+            .value()
             .as_mapping()
             .unwrap();
-        assert_eq!(
-            server.get(Value::String("port".to_string())).unwrap(),
-            &Value::Number(9090.into())
-        );
+        assert!(crate::yaml::key_eq(
+            server.get("port").unwrap().value(),
+            &Value::Int(Integer::from_i128(9090))
+        ));
     }
 
     #[test]
@@ -582,19 +618,21 @@ mod tests {
         let database = overrides
             .as_mapping()
             .unwrap()
-            .get(Value::String("database".to_string()))
+            .get("database")
             .unwrap()
+            .value()
             .as_mapping()
             .unwrap();
         let connection = database
-            .get(Value::String("connection".to_string()))
+            .get("connection")
             .unwrap()
+            .value()
             .as_mapping()
             .unwrap();
-        assert_eq!(
-            connection.get(Value::String("host".to_string())).unwrap(),
+        assert!(crate::yaml::key_eq(
+            connection.get("host").unwrap().value(),
             &Value::String("localhost".to_string())
-        );
+        ));
     }
 
     #[test]
@@ -686,9 +724,9 @@ mod tests {
 
         let loaded = load_three_layer(&options).unwrap();
         let mapping = loaded.config.as_mapping().unwrap();
-        assert_eq!(
-            mapping.get(Value::String("language".to_string())).unwrap(),
+        assert!(crate::yaml::key_eq(
+            mapping.get("language").unwrap().value(),
             &Value::String("fr".to_string())
-        );
+        ));
     }
 }

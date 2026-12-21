@@ -303,7 +303,7 @@ struct PatternIndexes {
 
 impl PatternIndexes {
     fn load() -> FoundryResult<Self> {
-        let catalog: PatternCatalog = serde_yaml::from_str(PATTERNS_YAML)
+        let catalog: PatternCatalog = crate::yaml::from_str(PATTERNS_YAML)
             .map_err(|e| FoundryError::LoadError(format!("Failed to parse patterns: {}", e)))?;
 
         let mut patterns = Vec::with_capacity(catalog.patterns.len());

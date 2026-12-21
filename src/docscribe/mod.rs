@@ -27,7 +27,7 @@ pub struct Frontmatter {
     pub tags: Vec<String>,
     /// Any additional fields.
     #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_yaml::Value>,
+    pub extra: BTreeMap<String, crate::yaml::Value>,
 }
 
 /// A parsed documentation asset.
@@ -80,7 +80,7 @@ pub fn parse_frontmatter(markdown: &str) -> Result<(Frontmatter, &str), DocError
     };
 
     let frontmatter: Frontmatter =
-        serde_yaml::from_str(yaml).map_err(|e| DocError::InvalidFrontmatter {
+        crate::yaml::from_str(yaml).map_err(|e| DocError::InvalidFrontmatter {
             path: "<in-memory>".to_string(),
             message: e.to_string(),
         })?;

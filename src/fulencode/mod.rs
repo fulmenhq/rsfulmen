@@ -143,7 +143,7 @@ mod tests {
     fn valid_encoding_fixture_cases() {
         let file = fixture_path(&["valid-encodings", "base64.yaml"]);
         let fixture: FixtureCases<ValidEncodingCase> =
-            serde_yaml::from_str(&std::fs::read_to_string(file).expect("fixture should exist"))
+            yamlprims::from_str(&std::fs::read_to_string(file).expect("fixture should exist"))
                 .expect("valid fixture yaml");
 
         for case in fixture.cases {
@@ -158,7 +158,7 @@ mod tests {
     fn invalid_encoding_fixture_cases() {
         let file = fixture_path(&["invalid-encodings", "base64.yaml"]);
         let fixture: FixtureCases<InvalidEncodingCase> =
-            serde_yaml::from_str(&std::fs::read_to_string(file).expect("fixture should exist"))
+            yamlprims::from_str(&std::fs::read_to_string(file).expect("fixture should exist"))
                 .expect("valid fixture yaml");
 
         for case in fixture.cases {
@@ -184,7 +184,7 @@ mod tests {
     fn detection_fixture_cases() {
         let file = fixture_path(&["detection", "detection.yaml"]);
         let fixture: FixtureCases<DetectionCase> =
-            serde_yaml::from_str(&std::fs::read_to_string(file).expect("fixture should exist"))
+            yamlprims::from_str(&std::fs::read_to_string(file).expect("fixture should exist"))
                 .expect("valid fixture yaml");
 
         for case in fixture.cases {
@@ -204,7 +204,7 @@ mod tests {
     fn bom_fixture_cases() {
         let file = fixture_path(&["bom", "bom.yaml"]);
         let fixture: FixtureCases<BomCase> =
-            serde_yaml::from_str(&std::fs::read_to_string(file).expect("fixture should exist"))
+            yamlprims::from_str(&std::fs::read_to_string(file).expect("fixture should exist"))
                 .expect("valid fixture yaml");
 
         for case in fixture.cases {
@@ -220,7 +220,7 @@ mod tests {
     fn text_safe_fixture_cases() {
         let file = fixture_path(&["normalization", "text-safe.yaml"]);
         let fixture: FixtureCases<TextSafeCase> =
-            serde_yaml::from_str(&std::fs::read_to_string(file).expect("fixture should exist"))
+            yamlprims::from_str(&std::fs::read_to_string(file).expect("fixture should exist"))
                 .expect("valid fixture yaml");
 
         for case in fixture.cases {

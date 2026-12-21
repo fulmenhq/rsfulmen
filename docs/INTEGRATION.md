@@ -88,17 +88,26 @@ Environment-variable overlays live under `rsfulmen::config::env` (`EnvVarSpec`,
 `load_env_overrides_with_report`). Three-layer loading is the `three-layer-config`
 feature.
 
-Public `config::merge` / `config::deep_copy` operate on `serde_yaml::Value`:
-mappings merge recursively, sequences replace, and `null` deletes a mapping
-key. Inputs are borrowed; the result does not alias them.
+Public `config::merge` / `config::deep_copy` operate on `rsfulmen::yaml::Value`
+(re-exported from memory-safe `yamlprims`): mappings merge recursively,
+sequences replace, and `null` deletes a mapping key. Inputs are borrowed; the
+result does not alias them.
+
+Note on equality and limits: `rsfulmen::yaml::Value` / `Node` carry source
+spans, so `==` is span-sensitive across separately parsed documents; use
+`rsfulmen::yaml::key_eq` for span-insensitive semantic equality. Default
+`yamlprims` limits (8 MiB input, 250,000 nodes / 100,000 expanded nodes, 64 MiB
+owned memory, nesting depth 128) apply to user-supplied YAML config files.
 
 ```rust
 use rsfulmen::config::{deep_copy, merge};
+use rsfulmen::yaml::{key_eq, load_value};
 
-let base = serde_yaml::from_str("a: 1\nnested: {x: 1}").unwrap();
-let overlay = serde_yaml::from_str("nested: {y: 2}\nb: null").unwrap();
+let base = load_value("a: 1\nnested: {x: 1}").unwrap();
+let overlay = load_value("nested: {y: 2}\nb: null").unwrap();
 let merged = merge(&base, &overlay);
-let _independent = deep_copy(&merged);
+let copy = deep_copy(&merged);
+assert!(key_eq(&merged, &copy));
 ```
 
 ### Foundry catalogs (`foundry` / `foundry-core`)

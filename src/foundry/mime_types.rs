@@ -124,7 +124,7 @@ struct MimeIndexes {
 
 impl MimeIndexes {
     fn load() -> FoundryResult<Self> {
-        let catalog: MimeCatalog = serde_yaml::from_str(MIME_TYPES_YAML)
+        let catalog: MimeCatalog = crate::yaml::from_str(MIME_TYPES_YAML)
             .map_err(|e| FoundryError::LoadError(format!("Failed to parse mime types: {e}")))?;
 
         let mut types = Vec::with_capacity(catalog.types.len());

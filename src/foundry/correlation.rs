@@ -179,15 +179,15 @@ mod tests {
     #[test]
     fn test_correlation_id_newtype_serde_roundtrip() {
         let id = CorrelationId::new();
-        let yaml = serde_yaml::to_string(&id).unwrap();
-        let parsed: CorrelationId = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = crate::yaml::to_string(&id).unwrap();
+        let parsed: CorrelationId = crate::yaml::from_str(&yaml).unwrap();
         assert_eq!(id, parsed);
     }
 
     #[test]
     fn test_correlation_id_rejects_v4_on_deserialize() {
         let yaml = "'550e8400-e29b-41d4-a716-446655440000'";
-        let result: Result<CorrelationId, _> = serde_yaml::from_str(yaml);
+        let result: Result<CorrelationId, _> = crate::yaml::from_str(yaml);
         assert!(result.is_err());
     }
 

@@ -4,7 +4,8 @@
 //!
 //! 1. A strict style gate on the source text: no anchors, aliases, or merge
 //!    keys; no quoted `uses` keys; no flow-style job or step mappings that
-//!    contain `uses`. serde_yaml does not expose parser events, so the gate
+//!    contain `uses`. The gate pairs the parsed tree with a minimal line
+//!    scanner for source-line comment checks.
 //!    reads the text, skipping block-scalar content (`run: |` bodies) and
 //!    comments.
 //! 2. A small block-style line scanner that tracks the key path of each line
@@ -17,7 +18,7 @@
 //!    bound line's comment is then checked. Identical pins repeat across
 //!    jobs, so binding is by position rather than by value lookup.
 
-use serde_yaml::{Mapping, Value};
+use yamlprims::{Mapping, Node, Value};
 
 const WORKFLOW: &str = include_str!("../.github/workflows/ci.yml");
 const TOOLCHAIN_FILE: &str = include_str!("../rust-toolchain.toml");
@@ -285,13 +286,20 @@ fn unquote(value: &str) -> &str {
 // ---------------------------------------------------------------------------
 
 fn parse_workflow(text: &str) -> Result<Value, String> {
-    serde_yaml::from_str(text).map_err(|e| format!("workflow is not valid YAML: {e}"))
+    yamlprims::load(text)
+        .map(|doc| doc.into_root().into_value())
+        .map_err(|e| format!("workflow is not valid YAML: {e}"))
 }
 
 fn jobs(doc: &Value) -> Vec<&Mapping> {
-    doc.get("jobs")
-        .and_then(Value::as_mapping)
-        .map(|jobs| jobs.values().filter_map(Value::as_mapping).collect())
+    doc.as_mapping()
+        .and_then(|root| root.get("jobs"))
+        .and_then(|node| node.value().as_mapping())
+        .map(|jobs| {
+            jobs.iter()
+                .filter_map(|(_, v)| v.value().as_mapping())
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -300,12 +308,17 @@ fn jobs(doc: &Value) -> Vec<&Mapping> {
 fn parsed_action_uses(doc: &Value) -> Vec<&Value> {
     let mut out = Vec::new();
     for job in jobs(doc) {
-        for (key, value) in job {
-            match key.as_str() {
-                Some("uses") => out.push(value),
+        for (key, value) in job.iter() {
+            match key.value().as_str() {
+                Some("uses") => out.push(value.value()),
                 Some("steps") => {
-                    for step in value.as_sequence().into_iter().flatten() {
-                        if let Some(uses) = step.get("uses") {
+                    for step in value.value().as_sequence().into_iter().flatten() {
+                        if let Some(uses) = step
+                            .value()
+                            .as_mapping()
+                            .and_then(|m| m.get("uses"))
+                            .map(Node::value)
+                        {
                             out.push(uses);
                         }
                     }
@@ -422,16 +435,24 @@ fn check_toolchain_steps(text: &str, channel: &str) -> Result<Vec<String>, Strin
     let doc = parse_workflow(text)?;
     let mut seen = Vec::new();
     for job in jobs(&doc) {
-        let steps = job.get("steps").and_then(Value::as_sequence);
+        let steps = job.get("steps").and_then(|n| n.value().as_sequence());
         for step in steps.into_iter().flatten() {
-            let spec = step.get("uses").and_then(Value::as_str).unwrap_or("");
+            let Some(step_map) = step.value().as_mapping() else {
+                continue;
+            };
+            let spec = step_map
+                .get("uses")
+                .and_then(|n| n.value().as_str())
+                .unwrap_or("");
             let is_toolchain = split_action(spec).is_some_and(|(a, _)| a == RUST_TOOLCHAIN_ACTION);
             if !is_toolchain {
                 continue;
             }
-            let toolchain = step
+            let toolchain = step_map
                 .get("with")
+                .and_then(|n| n.value().as_mapping())
                 .and_then(|with| with.get("toolchain"))
+                .map(Node::value)
                 .ok_or_else(|| format!("step `{spec}` must set with.toolchain"))?;
             let toolchain = toolchain
                 .as_str()

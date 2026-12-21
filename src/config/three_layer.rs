@@ -12,9 +12,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use serde_yaml::Value;
-
 use crate::config::get_app_config_dir;
+use crate::yaml::{load_value_bytes, Node, Value};
 
 /// Configuration layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -156,7 +155,7 @@ pub fn load_embedded_defaults(config_path: &str) -> Result<Value, ThreeLayerErro
     let bytes = crate::crucible::open_config_bytes(config_path)
         .ok_or_else(|| ThreeLayerError::DefaultsNotFound(config_path.to_string()))?;
 
-    serde_yaml::from_slice(bytes).map_err(|e| ThreeLayerError::InvalidYaml {
+    load_value_bytes(bytes).map_err(|e| ThreeLayerError::InvalidYaml {
         path: format!("embedded:{config_path}"),
         message: e.to_string(),
     })
@@ -178,11 +177,10 @@ pub fn load_yaml_file_optional(path: &Path) -> Result<Option<Value>, ThreeLayerE
         }
     };
 
-    let value: Value =
-        serde_yaml::from_slice(&bytes).map_err(|e| ThreeLayerError::InvalidYaml {
-            path: path.display().to_string(),
-            message: e.to_string(),
-        })?;
+    let value = load_value_bytes(&bytes).map_err(|e| ThreeLayerError::InvalidYaml {
+        path: path.display().to_string(),
+        message: e.to_string(),
+    })?;
 
     Ok(Some(value))
 }
@@ -190,15 +188,18 @@ pub fn load_yaml_file_optional(path: &Path) -> Result<Option<Value>, ThreeLayerE
 fn validate_if_enabled(schema_path: &str, merged: &Value) -> Result<(), ThreeLayerError> {
     #[cfg(feature = "schema-validation")]
     {
-        let yaml = serde_yaml::to_string(merged).map_err(|e| ThreeLayerError::InvalidYaml {
-            path: "<merged>".to_string(),
-            message: e.to_string(),
-        })?;
+        let json_value =
+            crate::yaml::value_to_json(merged).map_err(|message| ThreeLayerError::InvalidYaml {
+                path: "<merged>".to_string(),
+                message,
+            })?;
 
-        let issues = crate::schema_validation::validate_bytes(schema_path, yaml.as_bytes())
-            .map_err(|e| ThreeLayerError::InvalidYaml {
-                path: schema_path.to_string(),
-                message: e.to_string(),
+        let issues =
+            crate::schema_validation::validate_data(schema_path, &json_value).map_err(|e| {
+                ThreeLayerError::InvalidYaml {
+                    path: schema_path.to_string(),
+                    message: e.to_string(),
+                }
             })?;
 
         if !issues.is_empty() {
@@ -242,18 +243,20 @@ fn record_merge_provenance(
 ) {
     match (base, overlay) {
         (Value::Mapping(base_map), Value::Mapping(overlay_map)) => {
-            for (key, overlay_value) in overlay_map {
+            for (key_node, overlay_node) in overlay_map.iter() {
+                let key = key_node.value();
+                let overlay_value = overlay_node.value();
                 let child_path = match key.as_str() {
                     Some(key_str) => join_path(path, key_str),
                     None => path.to_string(),
                 };
 
-                if overlay_value.is_null() {
+                if matches!(overlay_value, Value::Null) {
                     provenance.paths.insert(child_path, layer);
                     continue;
                 }
 
-                if let Some(existing) = base_map.get(key) {
+                if let Some(existing) = base_map.get_value(key).map(Node::value) {
                     record_merge_provenance(
                         existing,
                         overlay_value,
@@ -295,7 +298,7 @@ mod tests {
 
     #[test]
     fn test_merge_precedence_and_arrays_replace() {
-        let defaults: Value = serde_yaml::from_str(
+        let defaults = crate::yaml::load_value(
             r#"
 key: a
 nested:
@@ -305,7 +308,7 @@ nested:
         )
         .unwrap();
 
-        let user: Value = serde_yaml::from_str(
+        let user = crate::yaml::load_value(
             r#"
 key: b
 nested:
@@ -315,7 +318,7 @@ nested:
         )
         .unwrap();
 
-        let runtime: Value = serde_yaml::from_str(
+        let runtime = crate::yaml::load_value(
             r#"
 key: c
 nested:
@@ -331,7 +334,7 @@ nested:
         let merged =
             merge_with_provenance(merged, runtime, ConfigLayer::Runtime, &mut provenance, "");
 
-        let expected: Value = serde_yaml::from_str(
+        let expected = crate::yaml::load_value(
             r#"
 key: c
 nested:
@@ -342,7 +345,7 @@ nested:
         )
         .unwrap();
 
-        assert_eq!(merged, expected);
+        assert!(crate::yaml::key_eq(&merged, &expected));
         assert_eq!(provenance.paths.get("/key"), Some(&ConfigLayer::Runtime));
         assert_eq!(
             provenance.paths.get("/nested/x"),
@@ -357,15 +360,15 @@ nested:
 
     #[test]
     fn test_null_deletes_key() {
-        let defaults: Value = serde_yaml::from_str("a: 1\nb: 2\n").unwrap();
-        let user: Value = serde_yaml::from_str("b: null\n").unwrap();
+        let defaults = crate::yaml::load_value("a: 1\nb: 2\n").unwrap();
+        let user = crate::yaml::load_value("b: null\n").unwrap();
 
         let mut provenance = Provenance::default();
         provenance_mark_root(&mut provenance, ConfigLayer::Defaults);
         let merged = merge_with_provenance(defaults, user, ConfigLayer::User, &mut provenance, "");
 
-        let expected: Value = serde_yaml::from_str("a: 1\n").unwrap();
-        assert_eq!(merged, expected);
+        let expected = crate::yaml::load_value("a: 1\n").unwrap();
+        assert!(crate::yaml::key_eq(&merged, &expected));
         assert_eq!(provenance.paths.get("/b"), Some(&ConfigLayer::User));
     }
 
@@ -381,8 +384,8 @@ nested:
         fs::write(&user_file, "b: 2\n").unwrap();
 
         let loaded = load_yaml_file_optional(&user_file).unwrap().unwrap();
-        let expected: Value = serde_yaml::from_str("b: 2\n").unwrap();
-        assert_eq!(loaded, expected);
+        let expected = crate::yaml::load_value("b: 2\n").unwrap();
+        assert!(crate::yaml::key_eq(&loaded, &expected));
 
         let missing = load_yaml_file_optional(&tmp.join("missing.yaml")).unwrap();
         assert!(missing.is_none());
@@ -441,7 +444,7 @@ nested:
         let deleted_map = deleted.config.as_mapping().unwrap();
         for key in ["key", "last_updated", "notes"] {
             assert!(
-                deleted_map.get(Value::String(key.into())).is_none(),
+                deleted_map.get(key).is_none(),
                 "{key} must be absent after user null and no runtime overrides"
             );
         }
@@ -452,23 +455,23 @@ nested:
 
         let mut restored = base.clone();
         restored.runtime_overrides =
-            Some(serde_yaml::from_str("key: restored\nlast_updated: from-runtime\n").unwrap());
+            Some(crate::yaml::load_value("key: restored\nlast_updated: from-runtime\n").unwrap());
         let out = load_three_layer(&restored).unwrap();
         let mapping = out.config.as_mapping().unwrap();
-        assert_eq!(
-            mapping.get(Value::String("key".into())).unwrap(),
+        assert!(crate::yaml::key_eq(
+            mapping.get("key").unwrap().value(),
             &Value::String("restored".into())
-        );
-        assert_eq!(
-            mapping.get(Value::String("last_updated".into())).unwrap(),
+        ));
+        assert!(crate::yaml::key_eq(
+            mapping.get("last_updated").unwrap().value(),
             &Value::String("from-runtime".into())
-        );
+        ));
         assert!(
-            mapping.get(Value::String("notes".into())).is_none(),
+            mapping.get("notes").is_none(),
             "notes must stay deleted after user null and no runtime restore"
         );
-        assert!(mapping.contains_key(Value::String("version".into())));
-        assert!(mapping.contains_key(Value::String("terminals".into())));
+        assert!(mapping.get("version").is_some());
+        assert!(mapping.get("terminals").is_some());
         assert_eq!(
             out.provenance.paths.get("/key"),
             Some(&ConfigLayer::Runtime)
@@ -488,7 +491,7 @@ nested:
             app_name: format!("rsfulmen-test-{}", std::process::id()),
             defaults_path: "terminal/v1.0.0/terminal-overrides-defaults.yaml".to_string(),
             user_config_path: "does-not-exist.yaml".to_string(),
-            runtime_overrides: Some(serde_yaml::from_str("runtimeOnly: true\n").unwrap()),
+            runtime_overrides: Some(crate::yaml::load_value("runtimeOnly: true\n").unwrap()),
             schema_path: None,
         };
 
@@ -499,7 +502,7 @@ nested:
         );
 
         let mapping = out.config.as_mapping().unwrap();
-        assert!(mapping.contains_key(Value::String("runtimeOnly".to_string())));
+        assert!(mapping.get("runtimeOnly").is_some());
     }
 
     #[cfg(feature = "schema-validation")]

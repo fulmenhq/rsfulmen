@@ -843,8 +843,8 @@ mod tests {
             level: Severity::Warn,
             profile: Profile::Structured,
         };
-        let yaml = serde_yaml::to_string(&config).expect("serialize config");
-        let back: LoggerConfig = serde_yaml::from_str(&yaml).expect("deserialize config");
+        let yaml = crate::yaml::to_string(&config).expect("serialize config");
+        let back: LoggerConfig = crate::yaml::from_str(&yaml).expect("deserialize config");
         assert_eq!(back.name, config.name);
         assert_eq!(back.level, config.level);
         assert_eq!(back.profile, config.profile);

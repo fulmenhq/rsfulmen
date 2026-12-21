@@ -22,13 +22,15 @@ allow = [
 
 [advisories]
 yanked = "deny"
-ignore = [
-    { id = "RUSTSEC-2024-0449", reason = "serde_yaml_ng still depends on unmaintained unsafe-libyaml; no compatible drop-in without a YAML crate change" },
-]
 
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+deny = [
+    { name = "serde_yaml", reason = "retired in favor of memory-safe yamlprims" },
+    { name = "serde_yaml_ng", reason = "retired in favor of memory-safe yamlprims" },
+    { name = "unsafe-libyaml", reason = "banned; all YAML parsing goes through memory-safe yamlprims" },
+]
 
 [sources]
 unknown-registry = "deny"

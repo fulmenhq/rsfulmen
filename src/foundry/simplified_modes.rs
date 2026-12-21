@@ -224,7 +224,7 @@ mod tests {
 
     #[test]
     fn snapshot_parity_every_listed_code_maps() {
-        let snap: Snapshot = serde_yaml::from_str(SNAPSHOT).expect("snapshot json");
+        let snap: Snapshot = crate::yaml::from_str(SNAPSHOT).expect("snapshot json");
         assert_eq!(snap.version, "v1.0.0");
 
         let mut computed: BTreeMap<String, BTreeMap<String, Vec<i32>>> = BTreeMap::new();
@@ -269,7 +269,7 @@ mod tests {
     #[test]
     fn simplified_code_metadata_matches_catalog() {
         let catalog: RawCatalog =
-            serde_yaml::from_str(EXIT_CODES_YAML).expect("simplified_modes catalog");
+            crate::yaml::from_str(EXIT_CODES_YAML).expect("simplified_modes catalog");
         for mode in catalog.simplified_modes {
             let info = get_simplified_mode_info(&mode.id).expect(&mode.id);
             assert_eq!(info.name, mode.name);

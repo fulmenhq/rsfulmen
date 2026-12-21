@@ -51,6 +51,11 @@
 #[cfg(any(feature = "logging", test))]
 mod secret_text;
 
+/// Memory-safe YAML loading, tree manipulation, and JSON projection via `yamlprims`.
+#[cfg(feature = "yaml")]
+#[cfg_attr(docsrs, doc(cfg(feature = "yaml")))]
+pub mod yaml;
+
 /// Configuration path utilities following the Fulmen Config Path Standard.
 ///
 /// Provides XDG-compliant configuration, data, and cache directory resolution
