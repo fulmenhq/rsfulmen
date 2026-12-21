@@ -84,8 +84,8 @@ serde_json = { version = "1.0", optional = true }
 # serde_yaml (dtolnay) is deprecated/archived; serde_yaml_ng is the maintained,
 # API-compatible continuation fork. Aliased to `serde_yaml` so call sites are unchanged.
 serde_yaml = { package = "serde_yaml_ng", version = "0.10", optional = true }
-# Memory-safe YAML loader for the embedded foundry-core catalogs.
-yamlprims = { version = "=0.3.0", optional = true }
+# Memory-safe YAML loader.
+yamlprims = { version = "=0.5.0", optional = true }
 # Process reference catalog and runtime signal manager.
 sysprims-catalog = { version = "0.7.0", optional = true }
 sysprims-signal = { version = "0.7.0", optional = true }
