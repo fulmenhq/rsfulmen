@@ -4,6 +4,61 @@ This document tracks release notes for rsfulmen releases.
 
 > **Convention**: Keep only the latest 3 releases here to prevent file bloat. Older releases are archived in `docs/releases/`.
 
+## [0.5.0] - 2026-12-21
+
+### Memory-safe YAML (`yamlprims`), Fulmen default signal policy helper, and release tooling
+
+**Release Type**: Minor Release (Breaking)
+
+#### Overview
+
+Minor release. MSRV remains 1.88. Embedded Crucible remains v0.5.1. Retires
+`serde_yaml_ng` and `unsafe-libyaml` completely in favor of memory-safe
+`yamlprims =0.5.0` (`#![forbid(unsafe_code)]`), adds
+`fulmen_default_policy()` / `fulmen_default_manager()` helpers, and hardens
+GitHub and crates.io release publishing.
+
+#### Highlights
+
+- **Zero `libyaml` / zero `unsafe` YAML.** All YAML parsing, merging, and
+  JSON projection uses `yamlprims =0.5.0`, with public YAML types and
+  helpers exposed through `rsfulmen::yaml`. `serde_yaml`, `serde_yaml_ng`,
+  and `unsafe-libyaml` are removed and banned in `deny.toml`.
+- **Direct JSON projection.** `rsfulmen::yaml::value_to_json` (requires
+  `json` feature) projects YAML trees iteratively with depth cap 128,
+  decimal-string integer keys (with collision detection), and typed
+  `JsonProjectionError`. `config::three_layer` validates merged trees
+  directly without a YAML emit/re-parse round-trip.
+- **Fulmen default signal policy helper.**
+  `rsfulmen::signals::fulmen_default_policy()` and
+  `fulmen_default_manager()` restore pre-0.4.0 force-exit grace defaults
+  (`5_000ms` `SIGINT` → exit `130`, `30_000ms` `SIGTERM` → exit `143`,
+  `SIGHUP` on Unix) with catalog `SIGINT` double-tap enabled.
+- **Release tooling hardening.** `scripts/release-publish.sh` publishes from
+  `docs/releases/<tag>.md` with `--title <tag>`; `make release-publish-crate`
+  delivers crates.io credentials through a scoped provider bound to the
+  signed tag at `HEAD` and `.crate` SHA-256.
+
+#### Breaking Changes
+
+- Public YAML types migrated from `serde_yaml` (`serde_yaml_ng`) to
+  `rsfulmen::yaml` (`yamlprims =0.5.0`) in `config::{merge,env,three_layer}`,
+  `appidentity`, and `docscribe`.
+- `rsfulmen::yaml::Value` / `Node` compare source spans under `==`; use
+  `rsfulmen::yaml::key_eq` for span-insensitive equality.
+- YAML 1.2 Core parsing applies (quote leading-zero strings like `"0644"`
+  and numeric/boolean values targeting `String` fields such as
+  `version: "1.10"`). See `docs/releases/v0.5.0.md` for full details.
+
+#### Requirements
+
+- **Rust**: 1.88+ (MSRV, unchanged)
+- **Crucible**: v0.5.1 (embedded)
+- **sysprims**: `sysprims-catalog` `0.7.0`, `sysprims-signal` `0.7.0`
+- **yamlprims**: `=0.5.0`
+
+---
+
 ## [0.4.0] - 2026-12-19
 
 ### Process catalogs and signal manager on sysprims 0.7.0
@@ -94,50 +149,5 @@ v0.5.1. 0.3.1 is the first 0.3 release on crates.io.
 
 - **Rust**: 1.88+ (MSRV, unchanged)
 - **Crucible**: v0.5.1 (embedded)
-
----
-
-## [0.3.0] - 2026-10-20
-
-### Catalogs, telemetry, redaction, std config paths
-
-**Release Type**: Minor Release
-
-#### Overview
-
-Minor release after 0.2.1. MSRV remains 1.88. Embedded Crucible remains
-v0.4.19. Behavior changes cover signal resolution, non-exhaustive catalog
-types, Prometheus export, std-only config paths, secret redaction, and
-bounded HTTP metric labels.
-
-#### Highlights
-
-- **Std-only config paths.** Absolute `XDG_*_HOME` values apply on every
-  platform. The `dirs` crate is gone.
-- **Telemetry.** Histogram `+Inf` is only the overflow bucket. One name is
-  one instrument kind. HTTP label sets share a 10_000 registry cap.
-- **Redaction.** Assignment values for token, secret, password, and API-key
-  fields are redacted in log and signal runtime messages, including a
-  quoted value with backslash escapes and an authorization scheme plus
-  its token. A bare `Bearer` or `Basic` token is removed only when the
-  `logging` feature is enabled. Best-effort.
-- **Signals.** Listener shutdown does not block a second SIGINT. Double-tap
-  calls `process::exit` and does not use `set_force_exit`.
-- **Publish.** `make release-publish` binds the upload to the signed tag.
-  SSH-alias origins set `RSFULMEN_RELEASE_REPO=fulmenhq/rsfulmen` and push
-  the tag first.
-
-#### Breaking Changes
-
-- New `TelemetryError::InstrumentKindConflict`.
-- `render_prometheus_text` returns `Result`.
-- `resolve_signal("-15")` returns `None`.
-- Several catalog types are `#[non_exhaustive]`.
-- Absolute XDG env vars override macOS and Windows fallbacks.
-
-#### Requirements
-
-- **Rust**: 1.88+ (MSRV, unchanged)
-- **Crucible**: v0.4.19 (embedded)
 
 ---

@@ -12,7 +12,7 @@ Every team writes their own HTTP status helpers, exit code enums, and country co
 - **Cross-language parity**: Same exit codes, signals, and schemas as gofulmen, pyfulmen, tsfulmen
 - **Minimal footprint**: Feature flags let you include only what you need
 
-**Lifecycle Phase**: `alpha` | **Version**: 0.4.0
+**Lifecycle Phase**: `alpha` | **Version**: 0.5.0
 
 ## Host binary identity
 
@@ -490,7 +490,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-rsfulmen = "0.4"
+rsfulmen = "0.5"
 ```
 
 ### Feature Flags
@@ -500,22 +500,22 @@ rsfulmen supports **minimal installs** for lightweight consumers (e.g. CLI tools
 ```toml
 [dependencies]
 # All features (default)
-rsfulmen = "0.4"
+rsfulmen = "0.5"
 
 # Foundry core only (signals, exit-codes, countries, http-statuses)
-rsfulmen = { version = "0.4", default-features = false, features = ["foundry-core"] }
+rsfulmen = { version = "0.5", default-features = false, features = ["foundry-core"] }
 
 # Add MIME types (adds serde_json)
-rsfulmen = { version = "0.4", default-features = false, features = ["foundry-mime-types"] }
+rsfulmen = { version = "0.5", default-features = false, features = ["foundry-mime-types"] }
 
 # Add patterns (adds regex/glob)
-rsfulmen = { version = "0.4", default-features = false, features = ["foundry-patterns"] }
+rsfulmen = { version = "0.5", default-features = false, features = ["foundry-patterns"] }
 
 # Similarity (standalone module; heavy)
-rsfulmen = { version = "0.4", default-features = false, features = ["similarity"] }
+rsfulmen = { version = "0.5", default-features = false, features = ["similarity"] }
 
 # Schema validation (heavy)
-rsfulmen = { version = "0.4", default-features = false, features = ["schema-validation"] }
+rsfulmen = { version = "0.5", default-features = false, features = ["schema-validation"] }
 ```
 
 #### Feature Matrix
