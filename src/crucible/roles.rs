@@ -250,7 +250,7 @@ static CATALOG: Lazy<RoleCatalog> = Lazy::new(|| {
             None => continue,
         };
 
-        let role: RolePrompt = match serde_yaml::from_slice(bytes) {
+        let role: RolePrompt = match crate::yaml::from_slice(bytes) {
             Ok(r) => r,
             Err(e) => {
                 // Log but don't panic — a malformed role should not crash the

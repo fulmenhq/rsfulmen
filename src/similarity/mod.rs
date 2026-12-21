@@ -625,7 +625,7 @@ mod tests {
     }
 
     fn load_fixtures() -> Fixtures {
-        serde_yaml::from_str(FIXTURES_YAML).expect("fixtures should parse")
+        yamlprims::from_str(FIXTURES_YAML).expect("fixtures should parse")
     }
 
     fn assert_f64_eq(actual: f64, expected: f64, context: &str) {

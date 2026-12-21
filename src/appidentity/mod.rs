@@ -10,8 +10,8 @@
 //! The environment override is recommended for production binaries and CI jobs where
 //! current working directory is not guaranteed to be inside the repository tree.
 
+use crate::yaml::{Error as YamlError, Value};
 use serde::{Deserialize, Serialize};
-use serde_yaml::Value;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -64,7 +64,7 @@ pub enum AppIdentityError {
         /// Path to malformed file.
         path: PathBuf,
         /// YAML parsing error source.
-        source: serde_yaml::Error,
+        source: YamlError,
     },
 
     /// File parsed but fails semantic validation.
@@ -183,7 +183,7 @@ pub fn load_file(path: &Path) -> Result<Identity, AppIdentityError> {
     })?;
 
     let raw: RawIdentity =
-        serde_yaml::from_str(&content).map_err(|source| AppIdentityError::Malformed {
+        crate::yaml::from_str(&content).map_err(|source| AppIdentityError::Malformed {
             path: path.to_path_buf(),
             source,
         })?;
@@ -465,6 +465,26 @@ mod tests {
     }
 
     #[test]
+    fn test_load_file_unquoted_numeric_version_rejected() {
+        let tmp = TestDir::new();
+        let file = tmp.path().join(".fulmen/app.yaml");
+
+        // Unquoted two-part version parses as a YAML float and is rejected for String field.
+        write_identity(&file, "name: my-app\nversion: 1.10\n");
+        let err = load_file(&file).expect_err("unquoted float version should fail");
+        assert!(matches!(err, AppIdentityError::Malformed { .. }));
+
+        // Quoted two-part version and unquoted three-part semver both load cleanly.
+        write_identity(&file, "name: my-app\nversion: \"1.10\"\n");
+        let quoted = load_file(&file).expect("quoted version should load");
+        assert_eq!(quoted.version.as_deref(), Some("1.10"));
+
+        write_identity(&file, "name: my-app\nversion: 0.1.0\n");
+        let semver = load_file(&file).expect("three-part semver should load");
+        assert_eq!(semver.version.as_deref(), Some("0.1.0"));
+    }
+
+    #[test]
     fn test_validate_good_names() {
         for name in ["myapp", "my-service", "a123"] {
             let id = Identity {
@@ -509,9 +529,18 @@ mod tests {
             extra,
         };
 
-        let encoded = serde_yaml::to_string(&original).expect("yaml encode should succeed");
-        let decoded: Identity = serde_yaml::from_str(&encoded).expect("yaml decode should succeed");
-        assert_eq!(decoded, original);
+        let encoded = crate::yaml::to_string(&original).expect("yaml encode should succeed");
+        let decoded: Identity =
+            crate::yaml::from_str(&encoded).expect("yaml decode should succeed");
+        assert_eq!(decoded.name, original.name);
+        assert_eq!(decoded.version, original.version);
+        assert_eq!(decoded.org, original.org);
+        assert_eq!(decoded.repo, original.repo);
+        assert_eq!(decoded.description, original.description);
+        assert_eq!(decoded.extra.len(), original.extra.len());
+        for (k, v) in &original.extra {
+            assert!(crate::yaml::key_eq(&decoded.extra[k], v));
+        }
     }
 
     #[test]

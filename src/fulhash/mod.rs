@@ -1113,33 +1113,31 @@ mod tests {
     #[test]
     fn test_digest_serde_emits_schema_fields_and_rejects_oversized() {
         let digest = hash(b"hello", Some(Algorithm::Sha256)).unwrap();
-        let value = serde_yaml::to_value(&digest).expect("serialize digest");
-        let map = value.as_mapping().expect("digest object");
-        let algo = map
-            .get(serde_yaml::Value::from("algorithm"))
-            .and_then(|v| v.as_str());
+        let node = yamlprims::to_node(&digest, &yamlprims::EmitOptions::default())
+            .expect("serialize digest");
+        let map = node.value().as_mapping().expect("digest object");
+        let algo = map.get("algorithm").and_then(|v| v.value().as_str());
         assert_eq!(algo, Some("sha256"));
         let hex = map
-            .get(serde_yaml::Value::from("hex"))
-            .and_then(|v| v.as_str())
+            .get("hex")
+            .and_then(|v| v.value().as_str())
             .expect("hex");
         assert_eq!(hex.len(), 64);
-        let formatted = map
-            .get(serde_yaml::Value::from("formatted"))
-            .and_then(|v| v.as_str());
+        let formatted = map.get("formatted").and_then(|v| v.value().as_str());
         let expected_formatted = format!("sha256:{hex}");
         assert_eq!(formatted, Some(expected_formatted.as_str()));
         let bytes_len = map
-            .get(serde_yaml::Value::from("bytes"))
-            .and_then(|v| v.as_sequence())
-            .map(Vec::len);
+            .get("bytes")
+            .and_then(|v| v.value().as_sequence())
+            .map(<[_]>::len);
         assert_eq!(bytes_len, Some(32));
-        let round: Digest = serde_yaml::from_value(value).expect("schema round-trip");
+        let round: Digest =
+            yamlprims::from_node(&node, &yamlprims::Options::default()).expect("schema round-trip");
         assert_eq!(round, digest);
 
         let oversized_hex = "aa".repeat(10_000);
         let too_long_hex = format!("algorithm: sha256\nhex: {oversized_hex}\n");
-        let hex_err = serde_yaml::from_str::<Digest>(&too_long_hex)
+        let hex_err = yamlprims::from_str::<Digest>(&too_long_hex)
             .expect_err("oversized hex must not be retained");
         assert!(
             hex_err
@@ -1149,7 +1147,7 @@ mod tests {
         );
 
         let too_long_formatted = format!("algorithm: sha256\nformatted: sha256:{oversized_hex}\n");
-        let formatted_err = serde_yaml::from_str::<Digest>(&too_long_formatted)
+        let formatted_err = yamlprims::from_str::<Digest>(&too_long_formatted)
             .expect_err("oversized formatted must not be retained");
         assert!(
             formatted_err
@@ -1162,7 +1160,7 @@ mod tests {
             "algorithm: sha256\nbytes: [{}]\n",
             vec!["0"; 10_000].join(", ")
         );
-        let bytes_err = serde_yaml::from_str::<Digest>(&oversized_bytes)
+        let bytes_err = yamlprims::from_str::<Digest>(&oversized_bytes)
             .expect_err("oversized bytes must stop before retaining a huge Vec");
         assert!(
             bytes_err.to_string().contains("digest bytes exceed 32"),
@@ -1498,15 +1496,15 @@ mod tests {
     #[test]
     fn test_v0_2_1_algorithm_tags_deserialize_and_emit_canonical() {
         let legacy = "algorithm: Sha256\nbytes: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32]\n";
-        let digest: Digest = serde_yaml::from_str(legacy).expect("v0.2.1 Sha256 tag");
+        let digest: Digest = yamlprims::from_str(legacy).expect("v0.2.1 Sha256 tag");
         assert_eq!(digest.algorithm, Algorithm::Sha256);
-        let emitted = serde_yaml::to_string(&digest).unwrap();
+        let emitted = yamlprims::to_string(&digest).unwrap();
         assert!(emitted.contains("sha256"), "{emitted}");
         assert!(!emitted.contains("Sha256"), "{emitted}");
 
-        let xxh: Algorithm = serde_yaml::from_str("Xxh3_128\n").unwrap();
+        let xxh: Algorithm = yamlprims::from_str("Xxh3_128\n").unwrap();
         assert_eq!(xxh, Algorithm::Xxh3_128);
-        assert_eq!(serde_yaml::to_string(&xxh).unwrap().trim(), "xxh3-128");
+        assert_eq!(yamlprims::to_string(&xxh).unwrap().trim(), "xxh3-128");
     }
 
     // Binary formats (postcard rejects deserialize_any) round-trip every algorithm
@@ -1560,7 +1558,7 @@ mod tests {
     #[test]
     fn test_digest_serde_rejects_wrong_length() {
         let oversized = "algorithm: crc32\nbytes: [0,1,2,3,4]\n";
-        let err = serde_yaml::from_str::<Digest>(oversized).unwrap_err();
+        let err = yamlprims::from_str::<Digest>(oversized).unwrap_err();
         assert!(err.to_string().contains("expected 4 bytes"), "{err}");
         let huge = vec![0u8; 1024];
         let err = Digest::new(Algorithm::Crc32, huge).unwrap_err();
@@ -1607,12 +1605,12 @@ mod tests {
             (Algorithm::Crc32c, "crc32c"),
         ];
         for (algo, tag) in cases {
-            let encoded = serde_yaml::to_string(&algo).unwrap();
+            let encoded = yamlprims::to_string(&algo).unwrap();
             assert!(
                 encoded.contains(tag),
                 "serde must emit catalog tag {tag}, got {encoded}"
             );
-            let back: Algorithm = serde_yaml::from_str(&encoded).unwrap();
+            let back: Algorithm = yamlprims::from_str(&encoded).unwrap();
             assert_eq!(back, algo);
             let rust_name = format!("{algo:?}");
             assert!(
@@ -1840,7 +1838,7 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("config/crucible-rs/library/fulhash/fixtures.yaml");
         let raw = std::fs::read_to_string(&path).expect("read fixtures.yaml");
-        serde_yaml::from_str(&raw).expect("parse fixtures.yaml")
+        yamlprims::from_str(&raw).expect("parse fixtures.yaml")
     }
 
     #[test]
@@ -1855,7 +1853,7 @@ mod tests {
         let path =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fulhash/crc-streaming.yaml");
         let file: CrcStreamFile =
-            serde_yaml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            yamlprims::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(file.streaming_fixtures.len(), 2);
         for fx in &file.streaming_fixtures {
             let data = expand_stream_chunks(&fx.chunks);
@@ -1914,7 +1912,7 @@ mod tests {
             .join("config/crucible-rs/library/fulhash/fixtures.yaml");
         let raw = std::fs::read_to_string(&path).expect("read fixtures.yaml");
         let mutated = format!("{raw}\ncrc_streaming_fixtures: []\n");
-        let err = match serde_yaml::from_str::<FulhashFixtureFile>(&mutated) {
+        let err = match yamlprims::from_str::<FulhashFixtureFile>(&mutated) {
             Err(err) => err,
             Ok(_) => panic!("unknown top-level fixture section must fail"),
         };
