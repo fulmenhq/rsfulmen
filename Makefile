@@ -40,7 +40,7 @@ endif
 .PHONY: version version-set version-propagate version-bump-major version-bump-minor version-bump-patch version-bump-calver
 .PHONY: check-all quality precommit prepush lifecycle msrv-check deny
 .PHONY: release-check release-prepare release-build release-clean
-.PHONY: release-provenance-check release-guard-tag-version release-tag release-verify-tag release-publish
+.PHONY: release-provenance-check release-guard-tag-version release-tag release-verify-tag release-publish release-publish-crate
 .PHONY: doc
 
 # Default target
@@ -94,6 +94,7 @@ help: ## Show this help message
 	@echo "  release-tag               - Create and verify a signed git tag"
 	@echo "  release-verify-tag        - Verify the signed git tag"
 	@echo "  release-publish           - Publish GitHub release with attestation assets"
+	@echo "  release-publish-crate     - Publish crate to crates.io via scoped credential provider"
 	@echo ""
 	@echo "Required env for release-tag / release-verify-tag:"
 	@echo "  RSFULMEN_TAGGER_NAME      - annotated-tag tagger name"
@@ -105,6 +106,11 @@ help: ## Show this help message
 	@echo "  RSFULMEN_RELEASE_REMOTE   - optional remote to compare the tag with (default origin)"
 	@echo "  RSFULMEN_RELEASE_REPO     - optional owner/name to publish to (default: from that remote)"
 	@echo "  RSFULMEN_RELEASE_TAG      - optional tag override (must match VERSION)"
+	@echo ""
+	@echo "Required env for release-publish-crate:"
+	@echo "  RSFULMEN_TAGGER_NAME/EMAIL - expected tagger of the signed tag"
+	@echo "  RSFULMEN_PGP_KEY_ID        - authorized signing key id/fingerprint"
+	@echo "  RSFULMEN_CARGO_TOKEN_FILE  - absolute path to an owner-only (0600) non-empty regular file holding crates.io token"
 	@echo ""
 
 # Bootstrap targets
@@ -369,6 +375,9 @@ release-verify-tag: ## Verify the signed git tag for VERSION (requires RSFULMEN_
 
 release-publish: release-guard-tag-version ## Publish GitHub release with minisign attestation assets
 	@./scripts/release-publish.sh
+
+release-publish-crate: release-guard-tag-version ## Publish crate to crates.io via scoped credential provider
+	@./scripts/release-publish-crate.sh
 
 # Hook targets
 precommit: ## Run pre-commit hooks (fast, critical issues only)

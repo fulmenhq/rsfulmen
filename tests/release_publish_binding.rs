@@ -216,7 +216,12 @@ exit 0
             fs::copy(src.join(rel), self.repo.join(rel)).expect("copy script");
         }
         fs::write(self.repo.join("VERSION"), format!("{VERSION}\n")).expect("VERSION");
-        fs::write(self.repo.join("CHANGELOG.md"), "# Changelog\n").expect("CHANGELOG");
+        fs::create_dir_all(self.repo.join("docs/releases")).expect("mkdir docs/releases");
+        fs::write(
+            self.repo.join(format!("docs/releases/{TAG}.md")),
+            format!("# Release {TAG}\n"),
+        )
+        .expect("release notes");
         fs::write(self.repo.join("pub.key"), "test minisign pubkey\n").expect("pub");
         let origin = self.base.join("origin.git");
         self.run("git", &["init", "-q", "--bare", origin.to_str().unwrap()]);
@@ -325,9 +330,9 @@ fn publishes_when_tag_attestation_and_remote_agree() {
         let create = fx.gh_create_line().expect("gh release create should run");
         assert!(
             create.starts_with(&format!(
-                "GH_HOST=github.com GH_REPO= release create {TAG} --repo github.com/{REPO} --verify-tag "
+                "GH_HOST=github.com GH_REPO= release create {TAG} --repo github.com/{REPO} --verify-tag --title {TAG} --notes-file docs/releases/{TAG}.md "
             )),
-            "create must be pinned to the checked repo and tag: {create}"
+            "create must be pinned to the checked repo, tag, title, and per-version notes: {create}"
         );
         let log = fs::read_to_string(&fx.gh_log).unwrap();
         assert!(
@@ -544,4 +549,29 @@ fn rejects_malformed_attestation_and_failed_minisign() {
     fs::write(&payload, &good).unwrap();
     fs::write(fx.base.join("minisign.rc"), "1").unwrap();
     assert_refused(&fx, &fx.publish(), "minisign verification failed");
+}
+
+#[test]
+fn rejects_missing_or_empty_release_notes() {
+    let Some(fx) = Fixture::new("release notes") else {
+        return;
+    };
+    fx.signed_tag("HEAD");
+    fx.attest_live_tag();
+    fx.push_tag();
+
+    let notes = fx.repo.join(format!("docs/releases/{TAG}.md"));
+    fs::remove_file(&notes).expect("remove notes");
+    assert_refused(
+        &fx,
+        &fx.publish(),
+        &format!("required release asset missing or empty: docs/releases/{TAG}.md"),
+    );
+
+    fs::write(&notes, "").expect("empty notes");
+    assert_refused(
+        &fx,
+        &fx.publish(),
+        &format!("required release asset missing or empty: docs/releases/{TAG}.md"),
+    );
 }

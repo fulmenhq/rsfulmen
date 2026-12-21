@@ -4,7 +4,7 @@ version: 1
 lint:
   shell:
     paths: ["**/*.sh", "scripts/**/*"]
-    ignore: []
+    ignore: ["scripts/**/*.py"]
     shfmt:
       enabled: true
       fix: false

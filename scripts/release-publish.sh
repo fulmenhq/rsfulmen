@@ -118,7 +118,7 @@ main() {
 
 	local dist notes payload sig
 	dist="${RSFULMEN_RELEASE_DIST:-dist/release}"
-	notes="CHANGELOG.md"
+	notes="docs/releases/${tag}.md"
 	payload="${dist}/${tag}.tag.txt"
 	sig="${payload}.minisig"
 
@@ -237,7 +237,7 @@ main() {
 	fi
 
 	echo "→ Creating GitHub release: ${tag}"
-	gh release create "${tag}" --repo "github.com/${repo}" --verify-tag --notes-file "${notes}" "${payload}" "${sig}"
+	gh release create "${tag}" --repo "github.com/${repo}" --verify-tag --title "${tag}" --notes-file "${notes}" "${payload}" "${sig}"
 	echo "✅ Published GitHub release: ${tag}"
 }
 
