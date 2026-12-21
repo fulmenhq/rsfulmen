@@ -228,28 +228,12 @@ the `json` feature; `foundry-core` alone keeps the typed
 
 ```rust
 use rsfulmen::signals::{
-    AdminSignalEndpoint, DoubleTap, ExitAdapter, GraceMs, Policy,
-    SignalEndpointRequest, SignalManager,
+    fulmen_default_manager, AdminSignalEndpoint, SignalEndpointRequest,
 };
 
-// On Windows, only `int`, `quit`, and `term` are receivable; subscribe to `hup` on Unix only.
-#[cfg(unix)]
-let subscriptions: &[&str] = &["int", "term", "hup"];
-#[cfg(windows)]
-let subscriptions: &[&str] = &["int", "term"];
-
-let policy = Policy::new(
-    subscriptions,
-    Some(DoubleTap::from_catalog().unwrap()),
-    GraceMs {
-        int: Some(5_000),
-        term: Some(30_000),
-    },
-)
-.unwrap();
-
-let manager = SignalManager::new(policy);
-manager.set_exit_adapter(ExitAdapter::Process);
+// Standard Fulmen defaults: int + term (+ hup on Unix), catalog double-tap,
+// 5s INT / 30s TERM grace, and ExitAdapter::Process installed.
+let manager = fulmen_default_manager().unwrap();
 #[cfg(unix)]
 let _reg = manager.handle("hup", |_sig| { /* reload config */ }).unwrap();
 manager.on_shutdown(|| { /* cleanup */ });
@@ -261,6 +245,41 @@ let _ = endpoint.handle_admin_signal_request(SignalEndpointRequest {
     reason: Some("reload".into()),
     correlation_id: None,
 });
+```
+
+#### Migrating from 0.3.x
+
+**Important:** In v0.4.0, `Policy::default()` and `SignalManager::new(...)`
+**do not force-exit**. `Policy::default()` subscribes to `int` and `term` with
+no grace deadlines and no double-tap, and `SignalManager` never calls
+`std::process::exit` unless an `ExitAdapter` is installed. An application that
+only updates the constructor from 0.3.x to 0.4.0 stops force-exiting with no
+compile-time or runtime error.
+
+To restore the pre-0.4.0 Fulmen force-exit grace defaults (30s `SIGTERM` grace
+→ exit `143`, 5s `SIGINT` grace → exit `130`, `SIGHUP` on Unix), use
+`fulmen_default_manager()` (or `SignalManager::new(fulmen_default_policy()?)`
+when installing a custom `ExitAdapter` for tests or embedding). Note that
+`fulmen_default_policy()` also enables catalog double-tap (`2s` → exit `130`)
+by default, whereas double-tap was opt-in in 0.3.x; build an explicit `Policy`
+with `double_tap: None` if you want grace deadlines without double-tap:
+
+```rust
+// Before (rsfulmen 0.3.x):
+// let manager = SignalManager::new();
+// manager.on_shutdown(|| { /* cleanup */ Ok(()) });
+// manager.on_reload(|| { /* reread config */ Ok(()) });
+// manager.listen()?;
+
+// After (rsfulmen 0.4.1+):
+use rsfulmen::signals::fulmen_default_manager;
+
+let manager = fulmen_default_manager().unwrap();
+manager.on_shutdown(|| { /* cleanup */ });
+#[cfg(unix)]
+let _reg = manager.handle("hup", |_sig| { /* reread config */ }).unwrap();
+// manager.start()?;
+// manager.wait();
 ```
 
 ### Telemetry (`telemetry-metrics`)

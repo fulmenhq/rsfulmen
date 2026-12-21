@@ -12,6 +12,10 @@
 //! Fulmen-specific `POST /admin/signal` request validation, correlation-ID
 //! normalization, structured audit logging, and thin HTTP framing live in
 //! [`AdminSignalEndpoint`].
+//!
+//! For Fulmen ecosystem defaults (catalog double-tap, 5s INT / 30s TERM
+//! shutdown grace, and `hup` subscription on Unix), see
+//! [`fulmen_default_policy`] and [`fulmen_default_manager`].
 
 use std::sync::{Arc, Mutex};
 
@@ -29,6 +33,61 @@ pub use sysprims_signal::manager::{
 pub use sysprims_signal::manager::{
     Diagnostic, ExitAdapter, ManagerError, Readiness, Registration, SignalManager, StopHandle,
 };
+
+/// Default Fulmen shutdown grace period for `SIGINT` (5 seconds).
+pub const FULMEN_DEFAULT_INT_GRACE_MS: u64 = 5_000;
+
+/// Default Fulmen shutdown grace period for `SIGTERM` (30 seconds).
+pub const FULMEN_DEFAULT_TERM_GRACE_MS: u64 = 30_000;
+
+/// Build the standard Fulmen signal policy.
+///
+/// Subscribes to `int` and `term` (plus `hup` on Unix), enables catalog
+/// double-tap defaults (`DoubleTap::from_catalog()`), and configures shutdown
+/// grace periods of 5s for `int` and 30s for `term`.
+///
+/// A [`Policy`] alone does **not** force-exit the process: `sysprims-signal`
+/// only exits when an [`ExitAdapter`] is installed on [`SignalManager`]. Use
+/// [`fulmen_default_manager`] for a ready-to-run manager with
+/// `ExitAdapter::Process` installed, or construct
+/// `SignalManager::new(fulmen_default_policy()?)` and attach
+/// `ExitAdapter::Custom(...)` (or no adapter) for testing and embedding.
+pub fn fulmen_default_policy() -> Result<Policy, PolicyError> {
+    #[cfg(unix)]
+    let subscriptions: &[&str] = &["int", "term", "hup"];
+    #[cfg(not(unix))]
+    let subscriptions: &[&str] = &["int", "term"];
+
+    Policy::new(
+        subscriptions,
+        Some(DoubleTap::from_catalog()?),
+        GraceMs {
+            int: Some(FULMEN_DEFAULT_INT_GRACE_MS),
+            term: Some(FULMEN_DEFAULT_TERM_GRACE_MS),
+        },
+    )
+}
+
+/// Construct a [`SignalManager`] configured with [`fulmen_default_policy`] and
+/// [`ExitAdapter::Process`] installed.
+///
+/// This restores the pre-0.4.0 Fulmen force-exit grace defaults (`SIGTERM`
+/// enters shutdown with a 30s grace period before force-exiting with code
+/// `143`; `SIGINT` uses a 5s grace period before force-exiting with code
+/// `130`; `SIGHUP` is subscribed on Unix for reload handlers) and also enables
+/// catalog double-tap by default (which was opt-in in 0.3.x, so a second
+/// `SIGINT` within 2s immediately force-exits with code `130`).
+///
+/// Because [`ExitAdapter::Process`] invokes `std::process::exit` on grace
+/// expiry or double-tap, tests and embedders that need to intercept force-exit
+/// (or disable double-tap) should construct `SignalManager::new(...)` with
+/// [`fulmen_default_policy`] or an explicit [`Policy`] and [`ExitAdapter`].
+#[cfg(any(unix, windows))]
+pub fn fulmen_default_manager() -> Result<SignalManager, PolicyError> {
+    let manager = SignalManager::new(fulmen_default_policy()?);
+    manager.set_exit_adapter(ExitAdapter::Process);
+    Ok(manager)
+}
 
 /// Accepted short signal tokens for `POST /admin/signal` (catchable control signals).
 const ADMIN_ENDPOINT_SIGNALS: &[(&str, &str)] = &[
@@ -419,6 +478,142 @@ mod tests {
         .expect("reduce hup");
         assert_eq!(state.phase(), Phase::Running);
         assert!(effects.contains(&Effect::Deliver { signal: "hup" }));
+    }
+
+    #[test]
+    fn fulmen_default_policy_matches_catalog_defaults() {
+        let policy = fulmen_default_policy().expect("fulmen default policy");
+        let catalog_dt = DoubleTap::from_catalog().expect("catalog double_tap defaults");
+
+        assert_eq!(policy.double_tap(), Some(catalog_dt));
+        assert_eq!(
+            policy.grace_ms(),
+            GraceMs {
+                int: Some(FULMEN_DEFAULT_INT_GRACE_MS),
+                term: Some(FULMEN_DEFAULT_TERM_GRACE_MS),
+            }
+        );
+        assert_eq!(policy.subscribed("int"), Some("int"));
+        assert_eq!(policy.subscribed("term"), Some("term"));
+        #[cfg(unix)]
+        {
+            assert_eq!(policy.subscribed("hup"), Some("hup"));
+            assert_eq!(policy.subscriptions(), &["hup", "int", "term"]);
+        }
+        #[cfg(not(unix))]
+        {
+            assert_eq!(policy.subscribed("hup"), None);
+            assert_eq!(policy.subscriptions(), &["int", "term"]);
+        }
+    }
+
+    #[test]
+    fn fulmen_default_policy_term_grace_expiry_force_exits_143() {
+        let policy = fulmen_default_policy().expect("fulmen default policy");
+        let mut state = State::new();
+
+        let on_term = reduce(
+            &mut state,
+            Event::Signal {
+                id: "term",
+                now_ms: 1_000,
+            },
+            &policy,
+        )
+        .expect("reduce term");
+        assert_eq!(
+            state.phase(),
+            Phase::ShuttingDown {
+                signal: "term",
+                deadline_ms: Some(31_000),
+            }
+        );
+        assert!(on_term.contains(&Effect::Deliver { signal: "term" }));
+        assert!(on_term.contains(&Effect::ShutdownRequested { signal: "term" }));
+
+        let before_deadline = reduce(&mut state, Event::Tick { now_ms: 30_999 }, &policy)
+            .expect("reduce tick before deadline");
+        assert!(before_deadline.is_empty());
+        assert!(matches!(state.phase(), Phase::ShuttingDown { .. }));
+
+        let at_deadline = reduce(&mut state, Event::Tick { now_ms: 31_000 }, &policy)
+            .expect("reduce tick at deadline");
+        assert_eq!(state.phase(), Phase::Stopped);
+        assert_eq!(
+            at_deadline,
+            vec![
+                Effect::ForceExitRequested {
+                    code: EXIT_SIGTERM,
+                    reason: ForceExitReason::GraceExpired,
+                },
+                Effect::ListenerStopped,
+            ]
+        );
+    }
+
+    #[test]
+    fn fulmen_default_policy_int_grace_and_double_tap_force_exit_130() {
+        let policy = fulmen_default_policy().expect("fulmen default policy");
+
+        // INT grace expiry after 5_000ms -> force exit 130.
+        let mut grace_state = State::new();
+        reduce(
+            &mut grace_state,
+            Event::Signal {
+                id: "int",
+                now_ms: 100,
+            },
+            &policy,
+        )
+        .expect("reduce int");
+        let expired = reduce(&mut grace_state, Event::Tick { now_ms: 5_100 }, &policy)
+            .expect("reduce int deadline");
+        assert_eq!(grace_state.phase(), Phase::Stopped);
+        assert_eq!(
+            expired,
+            vec![
+                Effect::ForceExitRequested {
+                    code: EXIT_SIGINT,
+                    reason: ForceExitReason::GraceExpired,
+                },
+                Effect::ListenerStopped,
+            ]
+        );
+
+        // Second INT within catalog double-tap window (2_000ms) -> force exit 130.
+        let mut dt_state = State::new();
+        reduce(
+            &mut dt_state,
+            Event::Signal {
+                id: "int",
+                now_ms: 100,
+            },
+            &policy,
+        )
+        .expect("first int");
+        let second = reduce(
+            &mut dt_state,
+            Event::Signal {
+                id: "int",
+                now_ms: 1_500,
+            },
+            &policy,
+        )
+        .expect("second int");
+        assert_eq!(dt_state.phase(), Phase::Stopped);
+        assert!(second.contains(&Effect::ForceExitRequested {
+            code: EXIT_SIGINT,
+            reason: ForceExitReason::DoubleTap,
+        }));
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn fulmen_default_manager_constructs_and_registers_hooks() {
+        let manager = fulmen_default_manager().expect("fulmen default manager");
+        manager.on_shutdown(|| {});
+        #[cfg(unix)]
+        let _reg = manager.handle("hup", |_| {}).expect("register hup handler");
     }
 
     #[test]
