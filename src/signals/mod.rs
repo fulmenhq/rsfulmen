@@ -74,9 +74,9 @@ pub fn fulmen_default_policy() -> Result<Policy, PolicyError> {
 /// This restores the pre-0.4.0 Fulmen force-exit grace defaults (`SIGTERM`
 /// enters shutdown with a 30s grace period before force-exiting with code
 /// `143`; `SIGINT` uses a 5s grace period before force-exiting with code
-/// `130`; `SIGHUP` is subscribed on Unix for reload handlers) and also enables
-/// catalog double-tap by default (which was opt-in in 0.3.x, so a second
-/// `SIGINT` within 2s immediately force-exits with code `130`).
+/// `130`; `SIGHUP` is subscribed on Unix for reload handlers) and enables
+/// catalog double-tap (`2s`, exit `130`) as required by the Fulmen signal
+/// standard.
 ///
 /// Because [`ExitAdapter::Process`] invokes `std::process::exit` on grace
 /// expiry or double-tap, tests and embedders that need to intercept force-exit

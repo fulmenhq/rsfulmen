@@ -259,10 +259,10 @@ compile-time or runtime error.
 To restore the pre-0.4.0 Fulmen force-exit grace defaults (30s `SIGTERM` grace
 → exit `143`, 5s `SIGINT` grace → exit `130`, `SIGHUP` on Unix), use
 `fulmen_default_manager()` (or `SignalManager::new(fulmen_default_policy()?)`
-when installing a custom `ExitAdapter` for tests or embedding). Note that
-`fulmen_default_policy()` also enables catalog double-tap (`2s` → exit `130`)
-by default, whereas double-tap was opt-in in 0.3.x; build an explicit `Policy`
-with `double_tap: None` if you want grace deadlines without double-tap:
+when installing a custom `ExitAdapter` for tests or embedding). Catalog
+double-tap for `SIGINT` (`2s`, exit `130`) is enabled by default because the
+Fulmen signal standard requires it; build an explicit `Policy` with
+`double_tap: None` if you want grace deadlines without double-tap:
 
 ```rust
 // Before (rsfulmen 0.3.x):
@@ -271,7 +271,7 @@ with `double_tap: None` if you want grace deadlines without double-tap:
 // manager.on_reload(|| { /* reread config */ Ok(()) });
 // manager.listen()?;
 
-// After (rsfulmen 0.4.1+):
+// After (rsfulmen 0.5.0+):
 use rsfulmen::signals::fulmen_default_manager;
 
 let manager = fulmen_default_manager().unwrap();
