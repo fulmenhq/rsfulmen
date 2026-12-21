@@ -19,8 +19,9 @@ This checklist follows the shared ecosystem pattern (gofulmen/pyfulmen/tsfulmen/
 - `RSFULMEN_MINISIGN_PUB`: minisign public key path. Optional for `make release-tag` / `make release-verify-tag`. Required by `make release-publish` so the attestation is verified before upload.
 - `RSFULMEN_RELEASE_REMOTE`: remote whose tag `make release-publish` compares with the local tag (default `origin`)
 - `RSFULMEN_RELEASE_REPO`: `owner/name` published to. Required when the remote URL is an SSH host alias that does not contain `github.com` (this repository: `export RSFULMEN_RELEASE_REPO=fulmenhq/rsfulmen`). When unset, publish derives the repository from a `github.com` remote URL and otherwise stops before upload. The value must match that remote. `GH_REPO`/`GH_HOST` must not select anything else. Push the tag to the remote before `make release-publish`.
+- `RSFULMEN_CARGO_TOKEN_FILE`: **required** for `make release-publish-crate`; absolute path to a readable, owner-only (`chmod 0600`), non-empty regular file (not a symlink) holding the crates.io publish token. `CARGO_REGISTRY_TOKEN`, `CARGO_REGISTRIES_CRATES_IO_TOKEN`, `CARGO_REGISTRY_DEFAULT`, and `CARGO_CREDENTIAL_ALIAS_RSFULMEN_RELEASE` must be unset so publication is pinned to `crates-io` and the token reaches Cargo only through the scoped credential provider. `make release-publish-crate` also verifies the signed tag at `HEAD` and its authorized signing key (`RSFULMEN_TAGGER_NAME` / `RSFULMEN_TAGGER_EMAIL`, `RSFULMEN_PGP_KEY_ID`, `RSFULMEN_GPG_HOMEDIR`).
 - `RSFULMEN_ALLOW_NON_MAIN=1`: optional override to tag from a non-`main` branch (not recommended)
-- `RSFULMEN_ALLOW_UNTAGGED=1`: skip tag requirement in guard check (for local dry-runs only). `make release-publish` rejects this override.
+- `RSFULMEN_ALLOW_UNTAGGED=1`: skip tag requirement in guard check (for local dry-runs only). Both `make release-publish` and `make release-publish-crate` reject this override.
 
 Note: `RSFULMEN_RELEASE_TAG` is not a secret and typically isn't stored in encrypted env bundles.
 
@@ -93,11 +94,10 @@ Note: `RSFULMEN_RELEASE_TAG` is not a secret and typically isn't stored in encry
 
 - [ ] Publish to crates.io (after tag is pushed):
   ```bash
-  cargo publish
+  export RSFULMEN_CARGO_TOKEN_FILE=/path/to/crates-io.token
+  make release-publish-crate
   ```
-  **Note:** Requires authentication. For local publishing, run `cargo login` and paste your
-  token from https://crates.io/settings/tokens. For CI/CD workflows, set the
-  `CARGO_REGISTRY_TOKEN` secret/environment variable.
+  **Note:** `make release-publish-crate` packages with `cargo package --locked`, computes the `.crate` archive SHA-256, and invokes `cargo publish --locked --no-verify` with a scoped Cargo credential provider (`scripts/release-cargo-provider.py`) that releases the token only for that exact crate, version, and checksum without echoing it or mutating `~/.cargo/credentials.toml`. Unset `CARGO_REGISTRY_TOKEN` before running. For a pre-flight check without uploading, run `./scripts/release-publish-crate.sh --dry-run`.
 - [ ] Spot-check downstream consumption:
   ```bash
   cargo search rsfulmen
@@ -127,7 +127,7 @@ Note: `RSFULMEN_RELEASE_TAG` is not a secret and typically isn't stored in encry
     - the tag on `RSFULMEN_RELEASE_REMOTE` (default `origin`) has the same tag object and commit, so push the tag first
     - the tag on the GitHub repository being published to (read with `gh api`) is that same tag object; `gh` then runs pinned to github.com with `--repo github.com/<owner>/<name> --verify-tag`
   - It also fails before `gh` if any required asset is missing or empty:
-    - `CHANGELOG.md` (release notes)
+    - `docs/releases/<tag>.md` (per-version release notes)
     - `dist/release/<tag>.tag.txt`
     - `dist/release/<tag>.tag.txt.minisig`
     ```bash
@@ -137,6 +137,6 @@ Note: `RSFULMEN_RELEASE_TAG` is not a secret and typically isn't stored in encry
     ```
     Equivalent upload, once those checks have passed:
     ```bash
-    gh release create v$(cat VERSION) --repo github.com/fulmenhq/rsfulmen --verify-tag --notes-file CHANGELOG.md dist/release/v$(cat VERSION).tag.txt dist/release/v$(cat VERSION).tag.txt.minisig
+    gh release create v$(cat VERSION) --repo github.com/fulmenhq/rsfulmen --verify-tag --title v$(cat VERSION) --notes-file docs/releases/v$(cat VERSION).md dist/release/v$(cat VERSION).tag.txt dist/release/v$(cat VERSION).tag.txt.minisig
     ```
 - [ ] Announce / coordinate downstream upgrades as needed.
