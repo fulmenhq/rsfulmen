@@ -465,6 +465,26 @@ mod tests {
     }
 
     #[test]
+    fn test_load_file_unquoted_numeric_version_rejected() {
+        let tmp = TestDir::new();
+        let file = tmp.path().join(".fulmen/app.yaml");
+
+        // Unquoted two-part version parses as a YAML float and is rejected for String field.
+        write_identity(&file, "name: my-app\nversion: 1.10\n");
+        let err = load_file(&file).expect_err("unquoted float version should fail");
+        assert!(matches!(err, AppIdentityError::Malformed { .. }));
+
+        // Quoted two-part version and unquoted three-part semver both load cleanly.
+        write_identity(&file, "name: my-app\nversion: \"1.10\"\n");
+        let quoted = load_file(&file).expect("quoted version should load");
+        assert_eq!(quoted.version.as_deref(), Some("1.10"));
+
+        write_identity(&file, "name: my-app\nversion: 0.1.0\n");
+        let semver = load_file(&file).expect("three-part semver should load");
+        assert_eq!(semver.version.as_deref(), Some("0.1.0"));
+    }
+
+    #[test]
     fn test_validate_good_names() {
         for name in ["myapp", "my-service", "a123"] {
             let id = Identity {

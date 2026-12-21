@@ -187,11 +187,9 @@ pub(crate) fn parse_schema_bytes(
         }
     })?;
 
-    crate::yaml::value_to_json(&yaml_value).map_err(|message| {
-        SchemaValidationError::InvalidSchemaJson {
-            path: path.to_string(),
-            message,
-        }
+    crate::yaml::value_to_json(&yaml_value).map_err(|e| SchemaValidationError::InvalidSchemaJson {
+        path: path.to_string(),
+        message: e.to_string(),
     })
 }
 
@@ -207,10 +205,10 @@ fn schema_header_from_bytes(bytes: &[u8]) -> Result<SchemaHeader, SchemaValidati
         }
     })?;
 
-    let json_value = crate::yaml::value_to_json(&yaml_value).map_err(|message| {
+    let json_value = crate::yaml::value_to_json(&yaml_value).map_err(|e| {
         SchemaValidationError::InvalidSchemaJson {
             path: "<header>".to_string(),
-            message,
+            message: e.to_string(),
         }
     })?;
 
@@ -296,8 +294,8 @@ pub fn validate_bytes(
 
     let yaml_value = crate::yaml::load_value_bytes(bytes)
         .map_err(|e| SchemaValidationError::InvalidPayload(e.to_string()))?;
-    let json_value =
-        crate::yaml::value_to_json(&yaml_value).map_err(SchemaValidationError::InvalidPayload)?;
+    let json_value = crate::yaml::value_to_json(&yaml_value)
+        .map_err(|e| SchemaValidationError::InvalidPayload(e.to_string()))?;
 
     validate_data(schema_path, &json_value)
 }
@@ -429,7 +427,7 @@ impl SchemaResolver for EmbeddedSchemaResolver {
                     v
                 } else {
                     let yaml = crate::yaml::load_value_bytes(bytes)?;
-                    crate::yaml::value_to_json(&yaml).map_err(anyhow::Error::msg)?
+                    crate::yaml::value_to_json(&yaml)?
                 };
 
                 Ok(Arc::new(value))

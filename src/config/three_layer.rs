@@ -189,9 +189,9 @@ fn validate_if_enabled(schema_path: &str, merged: &Value) -> Result<(), ThreeLay
     #[cfg(feature = "schema-validation")]
     {
         let json_value =
-            crate::yaml::value_to_json(merged).map_err(|message| ThreeLayerError::InvalidYaml {
+            crate::yaml::value_to_json(merged).map_err(|e| ThreeLayerError::InvalidYaml {
                 path: "<merged>".to_string(),
-                message,
+                message: e.to_string(),
             })?;
 
         let issues =
