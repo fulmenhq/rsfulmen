@@ -7,6 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-21
+
+Minor release. MSRV remains 1.88. Embedded Crucible remains v0.5.1. Retires
+`serde_yaml_ng` and `unsafe-libyaml` completely in favor of memory-safe
+`yamlprims =0.5.0` (`#![forbid(unsafe_code)]`), adds Fulmen default signal
+policy/manager helpers, and hardens release publishing tooling.
+
+### Added
+
+- `rsfulmen::yaml` facade (`yaml` feature, `dep:yamlprims`) re-exporting
+  `yamlprims =0.5.0` types, loaders, emitters, `key_eq`, `load_value` /
+  `load_value_bytes`, and `json`-gated iterative depth-bounded
+  `value_to_json` / `JsonProjectionError` (depth cap 128, decimal string
+  projection for integer keys with collision rejection).
+- `rsfulmen::signals::fulmen_default_policy()`,
+  `rsfulmen::signals::fulmen_default_manager()`,
+  `FULMEN_DEFAULT_INT_GRACE_MS` (`5_000`), and
+  `FULMEN_DEFAULT_TERM_GRACE_MS` (`30_000`) restoring pre-0.4.0 Fulmen
+  force-exit grace defaults with catalog `SIGINT` double-tap enabled.
+- `make release-publish-crate` (`scripts/release-publish-crate.sh` +
+  `scripts/release-cargo-provider.py`) for crates.io publishing with scoped
+  `RSFULMEN_CARGO_TOKEN_FILE` credential delivery and signed-tag-at-`HEAD`
+  verification.
+
+### Changed
+
+- All internal, public, and test YAML loading across `config`, `appidentity`,
+  `docscribe`, `foundry`, `crucible`, `module_registry`, `telemetry_metrics`,
+  `logging`, `schema_validation`, `fulhash`, `similarity`, and `fulencode`
+  now uses `yamlprims =0.5.0`, with public YAML types and helpers exposed
+  through `rsfulmen::yaml`.
+- `config::three_layer` validates merged YAML trees directly via
+  `value_to_json` without a YAML emit/re-parse round-trip.
+- `config::env::parse_value` rejects non-finite `f64` values (`NaN`, `inf`,
+  `-inf`).
+- `scripts/release-publish.sh` publishes GitHub releases from
+  `docs/releases/<tag>.md` with `--title <tag>`.
+
+### Removed
+
+- Removed `serde_yaml_ng` (and transitive `unsafe-libyaml`) from
+  `[dependencies]` and `[dev-dependencies]`, dropped the
+  `RUSTSEC-2024-0449` ignore, and banned `serde_yaml`, `serde_yaml_ng`, and
+  `unsafe-libyaml` in `deny.toml`.
+
+### Breaking Changes
+
+- Public YAML value and error types migrated from `serde_yaml`
+  (`serde_yaml_ng`) to `rsfulmen::yaml` (`yamlprims =0.5.0`) in
+  `config::{merge,env,three_layer}`, `appidentity` (`Identity::extra`,
+  `AppIdentityError::Malformed`), and `docscribe` (`Frontmatter::extra`).
+- `rsfulmen::yaml::Value` and `Node` compare source spans under `==`; use
+  `rsfulmen::yaml::key_eq(&a, &b)` for span-insensitive semantic equality.
+- YAML 1.2 Core schema and stricter defaults apply (leading-zero scalars
+  such as `0644` parse as base-10 integers unless quoted; unquoted numbers or
+  booleans into `String` fields fail; merge keys `<<: *a` are rejected by
+  default; `0b11` parses as a string; bool/float keys, tagged values, and
+  non-finite floats return typed `JsonProjectionError` variants under
+  `value_to_json`). See `docs/releases/v0.5.0.md` for the full migration
+  table.
+
 ## [0.4.0] - 2026-12-19
 
 Minor release. MSRV remains 1.88. Embedded Crucible remains v0.5.1.
